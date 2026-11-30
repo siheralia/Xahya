@@ -89,7 +89,8 @@ export function v1IntentToTimeline(
    throw new Error("La defensa no está admitida por la línea temporal.");
  }
  if(command.kind==="BOOST_KARMA")
-   throw new Error("El impulso de karma requiere autorización de cartera antes de su ejecución temporal.");
+   return {kind:"BOOST_KARMA",requestId:command.requestId,
+     allocation:{...command.allocation}};
  const payload=own(command as unknown as Record<string,unknown>);
  if(command.kind==="MOVE"&&command.direction===undefined)payload.direction="TOWARD";
  if(command.kind==="CAST_SKILL"||command.kind==="USE_ITEM")

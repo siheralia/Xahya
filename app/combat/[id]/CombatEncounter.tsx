@@ -187,6 +187,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
  const [drawing,setDrawing]=useState(false);
  const [defense,setDefense]=useState<DefenseChoice>("DODGE");
  const [temporalDefenseOpen,setTemporalDefenseOpen]=useState(false);
+ const [temporalDodgeMoves,setTemporalDodgeMoves]=useState(true);
  const [counterMagic,setCounterMagic]=useState(false);
  const [dodgeDirection,setDodgeDirection]=useState<"AWAY"|"TOWARD"|"WEAPON">("AWAY");
  const [angle,setAngle]=useState(90);
@@ -1686,13 +1687,18 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
        {predictedCenter&&<circle cx={predictedCenter.x*100} cy={predictedCenter.y*100} r="3"
          fill="#38bdf8" stroke="#e0f2fe" strokeWidth="1" pointerEvents="none"/>}
       </svg>
-      <label className="block text-sm">Dirección del movimiento evasivo
+      <label className="flex items-center gap-2 text-sm">
+       <input type="checkbox" checked={temporalDodgeMoves}
+        onChange={e=>setTemporalDodgeMoves(e.target.checked)}/>
+       Desplazarse durante la esquiva (2 PA). Sin desplazamiento: 1 PA.
+      </label>
+      {temporalDodgeMoves&&<label className="block text-sm">Dirección del movimiento evasivo
        <select value={dodgeDirection==="WEAPON"?"AWAY":dodgeDirection}
         onChange={e=>setDodgeDirection(e.target.value as "AWAY"|"TOWARD")}
         className="ml-2 rounded-lg border border-zinc-700 bg-zinc-900 p-2">
         <option value="AWAY">Alejarse</option><option value="TOWARD">Acercarse</option>
        </select>
-      </label>
+      </label>}
       <p className="text-xs text-zinc-400">{predictedCenter?"Predicción marcada.":"Toca el plano para establecer tu predicción."}</p>
     </div>}
     {defense==="DEFLECT"&&<label className="mt-3 block text-sm">Ángulo de desvío: {angle}°
@@ -1705,7 +1711,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
     </label>}
     <button type="button" disabled={!ready||busy||
      defense==="BLOCK"&&!activeBlockSlot||
-     defense==="DODGE"&&(!predictedCenter||remainingClockPa<2)||
+     defense==="DODGE"&&(!predictedCenter||(temporalDodgeMoves&&remainingClockPa<2))||
      defense==="COUNTER"&&!counterPlan||
      defense==="MAGIC_FIELD"&&(state.mana?.[side]?.current??0)<1||
      defense==="CONSTRUCTION"}
@@ -1714,7 +1720,8 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
        kind:"DEFEND",defense,
        ...(defense==="BLOCK"&&activeBlockSlot?{weaponSlot:activeBlockSlot}:{}),
        ...(defense==="DODGE"&&predictedCenter?{
-        predictedCenter,dodgeDirection:dodgeDirection==="WEAPON"?"AWAY":dodgeDirection}:{}),
+        predictedCenter,
+        ...(temporalDodgeMoves?{dodgeDirection:dodgeDirection==="WEAPON"?"AWAY":dodgeDirection}:{})}:{}),
        ...(defense==="DEFLECT"?{defenseAngle:angle}:{}),
        ...(defense==="COUNTER"?{counterMagic}:{})
       };
@@ -1723,10 +1730,10 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
      }}
      className="mt-4 w-full rounded-lg bg-amber-400 px-4 py-3 font-semibold text-zinc-950 disabled:opacity-35">
      {defense==="NONE"?"Esperar sin reaccionar":"Preparar "+(options.find(x=>x.value===defense)?.label.toLowerCase()??"defensa")+
-      (defense==="DODGE"?" · 2 PA":" · 1 PA")}
+      (defense==="DODGE"&&temporalDodgeMoves?" · 2 PA":" · 1 PA")}
     </button>
-    {defense==="DODGE"&&remainingClockPa<2&&<p role="status" className="mt-2 text-xs text-amber-300">
-     Esquivar con desplazamiento requiere 2 PA. Elige una defensa de 1 PA o espera.
+    {defense==="DODGE"&&temporalDodgeMoves&&remainingClockPa<2&&<p role="status" className="mt-2 text-xs text-amber-300">
+     Esquivar con desplazamiento requiere 2 PA. Desmarca el desplazamiento para esquivar con 1 PA o espera.
     </p>}
    </CombatDialog>}
    <CombatDialog open={panel==="stats"} title="Estado y estadísticas" onClose={closePanel}>

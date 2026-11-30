@@ -9,6 +9,7 @@ import {
   type CombatCommand,type CombatFighter,type CombatState,type PhysicalAttackSource,type Side,
 } from "./turn-engine.ts";
 import type {CombatSkillPlan} from "./skill-casting.ts";
+import type {ApprovedTemporalKarma} from "./timeline-karma-approval.ts";
 import {offhandArmorShield} from "../items/combat-wearables.ts";
 import {fieldPosition,fieldDistance,validatePlanarMove} from "./field-plane.ts";
 import {physicalProjectileFlightTicks} from "./timeline-projectile-flight.ts";
@@ -38,6 +39,8 @@ export type TimelineCombatCommand=CombatCommand|TimelinePreparedReaction|{
 export type CompilationContext={
   /** Resolved only through the approved skills catalog on the server. */
   approvedSkill?:CombatSkillPlan;
+  /** Frozen from effective character stats and an authenticated karma wallet. */
+  approvedKarma?:ApprovedTemporalKarma;
   /** The source of a skill strike is not always a physical equipped weapon. */
 };
 
@@ -225,8 +228,13 @@ export function compileCombatTimelineIntent(
     return {...base,kind:"SUMMON",durationTicks:normal(actor),paCost:1};
   case "USE_ITEM":
     return {...base,kind:"ITEM",durationTicks:normal(actor),paCost:1};
-  case "BOOST_KARMA":
+  case "BOOST_KARMA":{
+    const approved=context.approvedKarma;
+    if(!approved||approved.requestId!==command.requestId||
+      JSON.stringify(approved.allocation)!==JSON.stringify(command.allocation))
+      throw new Error("El karma requiere aprobación de estadísticas y cartera.");
     return {...base,kind:"KARMA",durationTicks:normal(actor),paCost:1};
+  }
  }
 }
 

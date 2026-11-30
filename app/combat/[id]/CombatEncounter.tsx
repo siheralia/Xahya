@@ -1665,9 +1665,10 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
    {temporal&&<CombatDialog open={temporalDefenseOpen} title="Preparar defensa temporal" onClose={()=>setTemporalDefenseOpen(false)}>
     <p className="text-sm text-zinc-300">Elige una postura ahora. Su duración dependerá de tu velocidad; el reloj decidirá qué golpes llegan mientras está activa. La defensa usa las reglas originales de V1.</p>
     <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4" role="group" aria-label="Defensas anticipadas">
-     {options.filter(option=>option.value!=="CONSTRUCTION").map(option=>{
+     {options.filter(option=>option.value!=="CONSTRUCTION"||defenderBlocks.length>0).map(option=>{
       const DefenseIcon=defenseIcons[option.value];
       const inactive=option.value==="BLOCK"&&!activeBlockSlot||
+       option.value==="CONSTRUCTION"&&!chosenDefenseConstruction||
        option.value==="COUNTER"&&!counterPlan||
        option.value==="MAGIC_FIELD"&&(state.mana?.[side]?.current??0)<1;
       return <button type="button" key={option.value} aria-label={option.label}
@@ -1688,6 +1689,17 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
        <option value="OFF_HAND">Mano secundaria · {actor?.offhandWeapon?.name??offhandShield?.name}</option>}
      </select>
     </label>}
+    {defense==="CONSTRUCTION"&&defenderBlocks.length>0&&
+      <label className="mt-3 block text-sm">Bloque propio para interceptar ataques
+       <select value={chosenDefenseConstruction}
+        onChange={e=>setDefenseConstruction(e.target.value)}
+        className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2">
+        {defenderBlocks.map(block=><option key={block.id} value={block.id}>
+         {block.label} · durabilidad {block.durability??0}
+        </option>)}
+       </select>
+       <span className="mt-1 block text-xs text-zinc-400">La cobertura solo intercepta los impactos que realmente alcancen su ubicación. Si se destruye, deja de proteger.</span>
+      </label>}
     {defense==="DODGE"&&<div className="mt-3 space-y-2">
       <p className="text-sm text-zinc-300">Marca una predicción del punto de impacto en el plano. La esquiva no concede invulnerabilidad: cada golpe conserva sus comprobaciones de contacto y evasión de V1.</p>
       <svg viewBox="0 0 100 100" role="button" tabIndex={0}
@@ -1729,7 +1741,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
      defense==="DODGE"&&(!predictedCenter||(temporalDodgeMoves&&remainingClockPa<2))||
      defense==="COUNTER"&&!counterPlan||
      defense==="MAGIC_FIELD"&&(state.mana?.[side]?.current??0)<1||
-     defense==="CONSTRUCTION"}
+     defense==="CONSTRUCTION"&&!chosenDefenseConstruction}
      onClick={()=>{
       const chosen:Extract<CombatCommand,{kind:"DEFEND"}>={
        kind:"DEFEND",defense,
@@ -1738,7 +1750,9 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
         predictedCenter,
         ...(temporalDodgeMoves?{dodgeDirection:dodgeDirection==="WEAPON"?"AWAY":dodgeDirection}:{})}:{}),
        ...(defense==="DEFLECT"?{defenseAngle:angle}:{}),
-       ...(defense==="COUNTER"?{counterMagic}:{})
+       ...(defense==="COUNTER"?{counterMagic}:{}),
+       ...(defense==="CONSTRUCTION"&&chosenDefenseConstruction
+         ?{constructionId:chosenDefenseConstruction}:{})
       };
       setTemporalDefenseOpen(false);
       void submit(chosen);

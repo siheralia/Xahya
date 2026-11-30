@@ -314,7 +314,7 @@ export function applyResolvedCombatConsumable(
  return state;
 }
 
-function clearKarmaBoostsAtCombatEnd(state:CombatState){
+export function clearKarmaBoostsAtCombatEnd(state:CombatState){
  for(const side of SIDES) {
   const actor=state.actors[side];
   for(const [key,amount] of Object.entries(state.karmaBoostDeltas?.[side]??{})) {

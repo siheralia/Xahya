@@ -27,7 +27,7 @@
 | Coste de esquiva | La UI anterior ofrecía la esquiva móvil de 2 PA con solo 1 PA disponible y no permitía la variante estacionaria de 1 PA. | **Corregido en esta rama** | Probar en móvil y con velocidad extrema |
 | PvP / información privada | `publicPvPTimelineStatus` oculta eventos rivales aún no confirmados y mantiene decisiones autenticadas por usuario. | Pruebas parciales | Pruebas adversariales de espectadores, reintentos y múltiples sesiones |
 | Inventario / durabilidad | Persistencia de cambios de equipo en transacción y resultado V1 reutilizado en los adaptadores; los IDs de copias rivales son privados. | Pruebas especializadas | QA real: consumibles, escudos secundarios, autorreparación, lanzamiento y recuperación |
-| Magia/habilidades | La API temporal exige plan aprobado y admite subconjuntos de soporte, ofensiva, creación, invocación, fusión y cargas. | **Paridad V1 incompleta** | Validar todos los grafos/micromódulos y bloqueos sin whitelist artificial |
+| Magia/habilidades | La API temporal exige plan aprobado y admite subconjuntos de soporte, ofensiva, creación, invocación, fusión y cargas. El catálogo V1 se mantiene visible, pero solo habilita una habilidad si su ID fue autorizado por el GET temporal del propio jugador. | **Paridad V1 incompleta; UI protegida en esta rama** | Validar todos los grafos/micromódulos y eliminar las restricciones de compatibilidad artificiales sin alterar el coste |
 | Objetivos secundarios | El parser temporal **rechaza `targetSummonId` y `targetConstructionId`**, aunque los controles V1 podían seleccionarlos. | **Pendiente en el motor; controles temporalmente desactivados y explicados** | Resolución atómica V1 de impactos a criaturas/construcciones/reflectores |
 | Invocaciones | Cambio de comportamiento, cambio de objetivo, movimiento y conducta autónoma disponibles. Orden `COMMAND_SUMMON ACT/ATTACK` manual todavía rechazada. | **Pendiente en motor; botones temporalmente desactivados y explicados** | Implementar contactos, efectos/elecciones del dueño y recursos por criatura |
 | Karma | `v1IntentToTimeline` rechaza `BOOST_KARMA`. La API de reloj aún no ejecuta un débito económico autorizado y atómico. | **Pendiente en motor; activación temporal desactivada y explicada** | Implementar cargo real, reintentos idempotentes, bonos y extinción |
@@ -42,7 +42,8 @@
 1. Se conserva el aspecto y los controles V1, pero una funcionalidad temporal no implementada **no se presenta como un botón operativo**: ataque/acción manual de invocación, karma nuevo y selector de objetivos secundarios están visibles con su explicación.
 2. Se habilitan ambas formas de esquiva temporal desde el modal original: **estacionaria de 1 PA** y **móvil de 2 PA**. El botón comprueba PA según la elección antes de enviar.
 3. Los errores de un GET obsoleto no sobrescriben la respuesta de una acción/posterior.
-4. Nuevas pruebas de regresión para coste real de defensa, no filtración de permisos y límites explícitos del transporte temporal.
+4. El inventario visual de habilidades V1 sigue mostrando todas sus entradas, pero desactiva lanzamiento, preparación de área y creación cuando la API temporal no autoriza el ID de esa habilidad. Se conserva el catálogo autorizado tras un POST y se recalcula en GET.
+5. Nuevas pruebas de regresión para coste real de defensa, no filtración de permisos, habilidades autorizadas y límites explícitos del transporte temporal.
 
 ## Bloqueantes para declaración «V1 completamente recuperada»
 

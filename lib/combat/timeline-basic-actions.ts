@@ -341,8 +341,18 @@ export async function resolveBasicTimelineWindow(
        return simulateApprovedTimelineSummon(state,batch.state,event,command,
          declaration.approvedSkill);
      }
-     if(event.kind==="SUMMON"&&command.kind==="COMMAND_SUMMON")
+     if(event.kind==="SUMMON"&&command.kind==="COMMAND_SUMMON"){
+       if(command.order==="ACT"||command.order==="ATTACK"){
+         const reaction=defend(event,batch.state,
+           {usesMagic:false,isArea:false},state);
+         const effect=simulateTimelineSummonOrder(state,batch.state,event,
+           command,makeDice(),makeDice(),reaction.posture);
+         const hostile=effect.logs?.some(log=>
+           log.kind==="ATTACK"||log.kind==="RESOLVE");
+         return collect(effect,hostile?reaction:{...reaction,fieldId:undefined});
+       }
        return simulateTimelineSummonOrder(state,batch.state,event,command);
+     }
      if(event.kind==="MOVE"&&command.kind==="MOVE")
        return simulateBasicTimelineMove(state,batch.state,event,command);
      if(event.kind==="ITEM"&&command.kind==="USE_ITEM")

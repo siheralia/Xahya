@@ -38,9 +38,13 @@ export function timelineDefenseForImpact(
  if(!reaction)return none;
  const defense=reaction.defense;
  if((incoming.usesMagic||incoming.hybrid)&&
-   !["DODGE","ENDURE","MAGIC_FIELD"].includes(defense))return none;
+   !["DODGE","ENDURE","MAGIC_FIELD","CONSTRUCTION"].includes(defense))return none;
  if(!incoming.usesMagic&&!incoming.hybrid&&defense==="MAGIC_FIELD")return none;
  if(incoming.isArea&&["DEFLECT","COUNTER"].includes(defense))return none;
+ if(defense==="CONSTRUCTION")
+   return reaction.constructionId
+     ?{kind:"DEFEND",defense:"CONSTRUCTION",constructionId:reaction.constructionId}
+     :none;
  if(defense==="DODGE")
    return {kind:"DEFEND",defense:"DODGE",
      ...(reaction.predictedCenter?{predictedCenter:{...reaction.predictedCenter}}:{}),

@@ -65,8 +65,11 @@ test("V1 shield, dodge, magic field and waiting compile to clock declarations",(
    {kind:"WAIT"});
  assert.throws(()=>v1IntentToTimeline({kind:"DEFEND",defense:"BLOCK"}),/escudo/);
  assert.throws(()=>v1IntentToTimeline({kind:"DEFEND",defense:"DODGE"}),/predicción/);
+ assert.deepEqual(v1IntentToTimeline({kind:"DEFEND",defense:"CONSTRUCTION",
+   constructionId:"owned-block-01"}),{kind:"PREPARE_REACTION",
+   defense:"CONSTRUCTION",constructionId:"owned-block-01"});
  assert.throws(()=>v1IntentToTimeline({kind:"DEFEND",defense:"CONSTRUCTION"}),
-   /no tiene una declaración/);
+   /Selecciona tu bloque defensivo/);
 });
 
 test("V1 manual planar movement is accepted by the clock parser with original geometry",()=>{

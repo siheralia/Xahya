@@ -22,7 +22,7 @@ import {
  * occupies an interval, never one reaction fee per incoming strike. */
 export type TimelinePreparedReaction={
  kind:"PREPARE_REACTION";
- defense:"DODGE"|"ENDURE"|"REPEL"|"DEFLECT"|"MAGIC_FIELD"|"COUNTER";
+ defense:"DODGE"|"ENDURE"|"REPEL"|"DEFLECT"|"MAGIC_FIELD"|"COUNTER"|"CONSTRUCTION";
  requestId?:string;
  /** A guess for AoE/ranged magic; only used for DODGE. */
  predictedCenter?:{x:number;y:number};
@@ -30,6 +30,7 @@ export type TimelinePreparedReaction={
  defenseAngle?:number;
  dodgeDirection?:"TOWARD"|"AWAY";
  counterMagic?:boolean;
+ constructionId?:string;
 };
 /** Proactive raised guard for continuous combat. V1 DEFEND is reactive. */
 export type TimelineCombatCommand=CombatCommand|TimelinePreparedReaction|{
@@ -131,8 +132,20 @@ export function compileCombatTimelineIntent(
     const reaction=command;
     const keys=Object.keys(reaction);
     if(keys.some(key=>!["kind","defense","requestId","predictedCenter",
-      "defenseAngle","dodgeDirection","counterMagic"].includes(key)))
+      "defenseAngle","dodgeDirection","counterMagic","constructionId"].includes(key)))
       throw new Error("La reacción anticipada incluye parámetros desconocidos.");
+    if(reaction.defense==="CONSTRUCTION"){
+      const block=snapshot.constructions?.find(c=>
+        c.id===reaction.constructionId&&c.owner===by&&
+        c.form==="BLOCK"&&c.tangible&&(c.durability??0)>0&&
+        Math.hypot(c.center.x-.5,c.center.y-.5)<=.35);
+      if(!block)throw new Error("Selecciona un bloque defensivo V1 propio y cercano.");
+      if(reaction.predictedCenter!==undefined||
+        reaction.defenseAngle!==undefined||
+        reaction.dodgeDirection!==undefined||reaction.counterMagic!==undefined)
+        throw new Error("La postura de construcción no acepta movimientos gratis.");
+    }else if(reaction.constructionId!==undefined)
+      throw new Error("Solo una postura de construcción puede seleccionar cobertura.");
     if(reaction.defense==="DEFLECT"){
       if(!Number.isFinite(reaction.defenseAngle)||reaction.defenseAngle!<0||
          reaction.defenseAngle!>=360||reaction.predictedCenter!==undefined)

@@ -61,8 +61,7 @@ export function assertBasicTimelineEligible(combat:CombatState):void{
      !(status.id.startsWith("V2_SUPPORT:")&&status.by===status.target)&&
      !(status.id.startsWith("V2_CHARGE:")&&status.by===status.target)&&
      !(status.id.startsWith("V2_HOSTILE:")&&status.by!==status.target)&&
-     !status.id.startsWith("V2_SUMMON:"))||
-   Object.values(combat.karmaBoosts??{}).some(x=>Object.keys(x??{}).length>0))
+     !status.id.startsWith("V2_SUMMON:")))
    throw new Error("El encuentro requiere el resolutor temporal completo de efectos.");
  assertApprovedV2Passives(combat);
 }
@@ -348,6 +347,18 @@ export async function resolveBasicTimelineWindow(
        return simulateBasicTimelineMove(state,batch.state,event,command);
      if(event.kind==="ITEM"&&command.kind==="USE_ITEM")
        return simulateBasicTimelineConsumable(state,batch.state,event,command);
+     if(event.kind==="KARMA"&&command.kind==="BOOST_KARMA"){
+       const approved=declaration.approvedKarma;
+       if(!approved||approved.requestId!==command.requestId||
+         event.paidAp!==1||
+         event.durationTicks!==reservedTimelineTurnTicks(state.actors[event.owner],event))
+         throw new Error("El bono de karma no tiene autorización temporal.");
+       return {eventId:event.id,karmaBoosts:[{
+         owner:event.owner,requestId:approved.requestId,
+         allocation:{...approved.allocation},
+         cost:approved.cost,deltas:{...approved.deltas},
+       }]};
+     }
      const passive=simulateBasicTimelinePassiveAction(state,batch.state,event,command);
      if(event.kind==="REACT"&&command.kind==="PREPARE_REACTION"&&
        command.defense==="MAGIC_FIELD"){

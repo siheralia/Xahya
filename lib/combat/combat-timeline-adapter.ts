@@ -181,6 +181,30 @@ export function compileCombatTimelineIntent(
     return {...base,kind:"WAIT",durationTicks:100-remainder,paCost:0};
   }
   case "ATTACK": {
+    if(command.targetSummonId||command.targetConstructionId){
+      const enemy=by==="PLAYER"?"NPC":"PLAYER";
+      const summoned=command.targetSummonId?snapshot.summons?.find(s=>
+        s.id===command.targetSummonId&&s.owner===enemy&&s.integrity>0):undefined;
+      const mirror=command.targetConstructionId?snapshot.constructions?.find(c=>
+        c.id===command.targetConstructionId&&c.owner===enemy&&
+        c.form==="MIRROR"&&c.mirror&&(c.durability??0)>0):undefined;
+      if(Boolean(command.targetSummonId)===Boolean(command.targetConstructionId)||
+        command.targetSummonId&&!summoned||
+        command.targetConstructionId&&!mirror||
+        command.rangedPhysical||command.throwWeapon)
+        throw new Error("El objetivo secundario no pertenece a un ataque básico temporal autorizado.");
+      const target=summoned?.fieldPosition??
+        (mirror?mirror.fieldPosition??fieldPosition(snapshot.actors[enemy]):undefined);
+      if(!target)throw new Error("El objetivo secundario dejó de existir.");
+      const source=command.attackSource??defaultAttackSource(actor);
+      const reach=command.usesMagic?4:effectiveWeaponReachMeters(actor,false,source);
+      const before=fieldPosition(actor);
+      const origin=command.planarMove&&command.movementOrder==="BEFORE"
+        ?{x:before.x+command.planarMove.x,
+          y:before.y+command.planarMove.y}:before;
+      if(Math.hypot(target.x-origin.x,target.y-origin.y)>reach+1e-8)
+        throw new Error("El objetivo secundario está fuera del alcance V1 al declarar.");
+    }
     // The V1 attack must be legal WHEN it is declared, not only when its
     // animation reaches an enemy that might have dodged into or out of
     // range meanwhile. Later loss of reach is resolved as a miss.

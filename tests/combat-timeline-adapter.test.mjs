@@ -139,7 +139,12 @@ test("summon orders, item use and karma boosts are action-time reservations",()=
    [{kind:"USE_ITEM",itemId:2,requestId:"item-123456789"},"ITEM"],
    [{kind:"BOOST_KARMA",allocation:{strength:1},requestId:"boost-123456789"},"KARMA"],
  ]){
-   const intent=compileCombatTimelineIntent(s,clock,"PLAYER",command,"event-"+kind);
+   const context=kind==="KARMA"?{approvedKarma:{
+     requestId:command.requestId,allocation:{strength:1},cost:2,
+     deltas:{strength:1},
+   }}:{};
+   const intent=compileCombatTimelineIntent(s,clock,"PLAYER",command,
+     "event-"+kind,context);
    assert.equal(intent.kind,kind);
    assert.equal(intent.paCost,1);
    assert.equal(intent.durationTicks,turnTicks(s.actors.PLAYER));

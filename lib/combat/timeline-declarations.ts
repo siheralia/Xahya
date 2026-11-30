@@ -10,6 +10,7 @@
  */
 import {actionPoints,type CombatState,type Side} from "./turn-engine.ts";
 import type {CombatSkillPlan} from "./skill-casting.ts";
+import type {ApprovedTemporalKarma} from "./timeline-karma-approval.ts";
 import {combatChargeBalance} from "./charge-pools.ts";
 import {
   compileCombatTimelineIntent,newTimelineForCombat,
@@ -29,6 +30,8 @@ export type TimelineDeclaration={
   id:string;owner:Side;command:TimelineCombatCommand;
   /** Frozen, server-compiled catalog plan at the time of declaration. */
   approvedSkill?:CombatSkillPlan;
+  /** Server-authorized V1 karma deltas; never supplied by the browser. */
+  approvedKarma?:ApprovedTemporalKarma;
   /** Stored on the server only: never reveal enemy positions or hidden aim. */
   signature:string;
 };
@@ -175,6 +178,8 @@ export function declareTimelineCommand(
    id:eventId,owner,command:structuredClone(command),signature,
    ...(command.kind==="CAST_SKILL"&&context.approvedSkill
      ?{approvedSkill:structuredClone(context.approvedSkill)}:{}),
+   ...(command.kind==="BOOST_KARMA"&&context.approvedKarma
+     ?{approvedKarma:structuredClone(context.approvedKarma)}:{}),
  };
  next.receipts[eventId]={owner,signature};
  return next;

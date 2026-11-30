@@ -209,3 +209,86 @@ test("a real autonomous tick must never be skipped by the next fighter action",a
    "las esperas de ambos jugadores siguen activas");
  assert.equal(first.combat.tick,10);
 });
+
+
+test("manual summon ATTACK uses V1 contact after one paid temporal window",async()=>{
+ const c=state(),p=skill("ATTACK");
+ c.actors.NPC.positionMeters=.5;
+ c.actors.NPC.fieldPosition={x:.5,y:0};
+ c.summons=[{
+   id:"v1-manual-creature-attack",owner:"PLAYER",sourceSkillId:777,
+   entityKey:"RABBIT",label:"Bnuuy",fieldPosition:{x:.25,y:0},
+   createdRound:1,expiresAtRound:5,controlRangeMeters:15,
+   maintenanceMana:20,integrity:80,hitCount:0,hitLimit:3,
+   links:p.summons[0].links,behavior:p.summons[0].behavior,
+   autoRound:1,autoSpentAp:0,autoNextTick:10,chargesMigrated:true,
+ }];
+ const initial=structuredClone(c);
+ let t=declareTimelineCommand(newTimelineDeclarationSession(c),c,"PLAYER",{
+   kind:"COMMAND_SUMMON",order:"ATTACK",
+   summonId:c.summons[0].id,
+ },"manual-summon-strike-1");
+ t=wait(t,c,"NPC","wait-against-summon-1");
+ assert.equal(t.clock.actors.PLAYER.spentApByRound["1"],1);
+ assert.equal(c.actors.NPC.hp,initial.actors.NPC.hp,
+   "the attack may not hit when it is merely declared");
+ const out=await resolveBasicTimelineWindow(c,t,dice);
+ assert.ok(out);
+ assert.equal(out.combat.tick,10);
+ assert.ok(out.combat.actors.NPC.hp<initial.actors.NPC.hp,
+   "the authorized V1 creature attack damages the actual rival");
+ assert.equal(out.timeline.clock.actors.PLAYER.spentApByRound["1"],1);
+ assert.equal(out.combat.actors.PLAYER.spentTicks,0);
+ assert.ok(out.combat.log.some(e=>e.kind==="RESOLVE"&&e.summonId===c.summons[0].id));
+});
+
+test("a basic physical strike against an enemy creature hits its V1 integrity, not fighter HP",async()=>{
+ const c=state(),p=skill("HOLD");
+ c.actors.NPC.positionMeters=.5;
+ c.actors.NPC.fieldPosition={x:.5,y:0};
+ const summoned={
+   id:"v1-enemy-target-01",owner:"NPC",sourceSkillId:777,
+   entityKey:"RABBIT",label:"Bnuuy enemigo",fieldPosition:{x:.5,y:0},
+   createdRound:1,expiresAtRound:5,controlRangeMeters:15,
+   maintenanceMana:20,integrity:120,hitCount:0,hitLimit:3,
+   links:p.summons[0].links,behavior:p.summons[0].behavior,
+   autoRound:1,autoSpentAp:0,autoNextTick:80,chargesMigrated:true,
+ };
+ c.summons=[summoned];
+ const input={kind:"ATTACK",attackType:"BLUNT",attackSource:"FIST_RIGHT",
+   trajectory:[{x:.1,y:.5},{x:.5,y:.5}],
+   targetSummonId:summoned.id};
+ let t=declareTimelineCommand(newTimelineDeclarationSession(c),c,"PLAYER",
+   input,"physical-target-summon-1");
+ t=wait(t,c,"NPC","target-summon-wait");
+ const out=await resolveBasicTimelineWindow(c,t,dice);
+ assert.ok(out);
+ assert.equal(out.combat.actors.NPC.hp,c.actors.NPC.hp);
+ const actual=out.combat.summons.find(x=>x.id===summoned.id);
+ assert.ok(!actual||actual.integrity<summoned.integrity);
+ assert.ok(out.combat.log.some(e=>e.kind==="RESOLVE"&&
+   e.summonId===summoned.id));
+ assert.equal(out.timeline.clock.actors.PLAYER.spentApByRound["1"],1);
+});
+
+test("a manual action cannot borrow a second autonomous pet slot at its completion tick",async()=>{
+ const c=state(),p=skill("ATTACK");
+ c.actors.NPC.positionMeters=.5;
+ c.actors.NPC.fieldPosition={x:.5,y:0};
+ c.summons=[{id:"manual-slot-test",owner:"PLAYER",sourceSkillId:777,
+   entityKey:"RABBIT",label:"Bnuuy",fieldPosition:{x:.2,y:0},
+   createdRound:1,expiresAtRound:5,controlRangeMeters:15,
+   maintenanceMana:20,integrity:80,hitCount:0,hitLimit:3,
+   links:p.summons[0].links,behavior:p.summons[0].behavior,
+   autoRound:1,autoSpentAp:0,autoNextTick:10,chargesMigrated:true,
+ }];
+ let t=declareTimelineCommand(newTimelineDeclarationSession(c),c,"PLAYER",{
+   kind:"COMMAND_SUMMON",order:"ACT",summonId:c.summons[0].id,
+ },"manual-contact-priority-1");
+ t=wait(t,c,"NPC","manual-priority-wait");
+ const out=await resolveBasicTimelineWindow(c,t,dice);
+ assert.ok(out);
+ assert.equal(out.combat.tick,10);
+ assert.ok(out.combat.summons[0].autoSpentAp<=1,
+   "one manual order cannot grant a free simultaneous automatic action");
+});

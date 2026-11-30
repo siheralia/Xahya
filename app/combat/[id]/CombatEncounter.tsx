@@ -523,7 +523,8 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
  const karmaPoints=Object.values(karmaAllocation).reduce((sum,n)=>sum+(Number.isSafeInteger(n)&&n>0?n:0),0);
  const karmaCost=karmaPoints*2;
  const defenderBlocks=state?.constructions?.filter(c=>c.owner===side&&c.form==="BLOCK"&&
-   (c.durability??0)>0&&Math.hypot(c.center.x-0.5,c.center.y-0.5)<=0.35)??[];
+   (!temporal||c.tangible===true)&&(c.durability??0)>0&&
+   Math.hypot(c.center.x-0.5,c.center.y-0.5)<=0.35)??[];
  const chosenDefenseConstruction=defenderBlocks.some(c=>c.id===defenseConstruction)?defenseConstruction:defenderBlocks[0]?.id;
  const targetWorld=state?
    enemySummons.find(c=>c.id===selectedSummonId)?.fieldPosition??

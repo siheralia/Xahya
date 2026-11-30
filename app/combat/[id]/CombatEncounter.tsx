@@ -460,8 +460,8 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
  const enemyMirrors=state?.constructions?.filter(c=>c.owner!==side&&c.form==="MIRROR"&&(c.durability??0)>0)??[];
  const enemySummons=state?.summons?.filter(c=>c.owner!==side)??[];
  const alliedSummons=state?.summons?.filter(c=>c.owner===side)??[];
- const selectedAttackTargetId=enemyMirrors.some(c=>c.id===attackTargetId)||
-   enemySummons.some(c=>"SUMMON:"+c.id===attackTargetId)?attackTargetId:"";
+ const selectedAttackTargetId=!temporal&&(enemyMirrors.some(c=>c.id===attackTargetId)||
+   enemySummons.some(c=>"SUMMON:"+c.id===attackTargetId))?attackTargetId:"";
  const selectedSummonId=selectedAttackTargetId.startsWith("SUMMON:")?
    selectedAttackTargetId.slice(7):undefined;
  const selectedMirrorId=selectedSummonId?undefined:selectedAttackTargetId||undefined;
@@ -1214,7 +1214,8 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
          </select>
         </label>}
         <div className="flex flex-wrap gap-2">
-         <button type="button" disabled={!ready} onClick={()=>void submit({kind:"COMMAND_SUMMON",summonId:summon.id,order:"ACT",
+         <button type="button" disabled={!ready||temporal} title={temporal?"La orden inmediata a criaturas aún no tiene resolutor temporal":undefined}
+          onClick={()=>void submit({kind:"COMMAND_SUMMON",summonId:summon.id,order:"ACT",
             chosenStat:selectedStat,chosenStatusId:selectedStatusId})}
           className="rounded border border-emerald-500/60 px-3 py-2 text-emerald-200 disabled:opacity-40">
           Ordenar acción inmediata (1 PA)
@@ -1225,12 +1226,15 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
           onClick={()=>drawnMovement&&void submit({kind:"COMMAND_SUMMON",summonId:summon.id,order:"MOVE",planarMove:drawnMovement})}
           className="rounded border border-cyan-600/50 px-3 py-2 text-cyan-200 disabled:opacity-40">Mover según trazo</button>}
          {summon.behavior.target==="OPPONENT"&&(summon.behavior.mode==="ATTACK"||summon.behavior.allowedModes.includes("MANUAL"))&&
-          <button type="button" disabled={!ready}
+          <button type="button" disabled={!ready||temporal} title={temporal?"La orden manual de ataque aún no tiene resolutor temporal":undefined}
            onClick={()=>void submit({kind:"COMMAND_SUMMON",summonId:summon.id,order:"ATTACK",
              chosenStat:selectedStat,chosenStatusId:selectedStatusId})}
            className="rounded border border-rose-600/50 px-3 py-2 text-rose-200 disabled:opacity-40">
            Ordenar ataque (1 PA)
           </button>}
+         {temporal&&<p role="status" className="w-full text-xs text-amber-300">
+          Las órdenes manuales de ataque y acción inmediata de criaturas aún requieren integración temporal. Sus comportamientos automáticos sí continúan.
+         </p>}
         </div>
        </div>}
       </div>;})}
@@ -1425,8 +1429,8 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
        </div>
       </details>}
       {(enemyMirrors.length>0||enemySummons.length>0)&&<label className="mb-3 block text-sm">Objetivo del ataque
-       <select value={selectedAttackTargetId} onChange={e=>setAttackTargetId(e.target.value)}
-        className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2">
+       <select value={selectedAttackTargetId} disabled={temporal} onChange={e=>setAttackTargetId(e.target.value)}
+        className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 disabled:opacity-50">
         <option value="">Personaje rival</option>
         {enemySummons.map(summon=><option key={summon.id} value={"SUMMON:"+summon.id}>
          🐇 {summon.label} · integridad {Math.ceil(summon.integrity)} · golpes {summon.hitCount}/{summon.hitLimit}
@@ -1435,7 +1439,9 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
          {mirror.label} · resistencia {mirror.durability} · posición {Math.round(mirror.center.x*100)}%, {Math.round(mirror.center.y*100)}%
         </option>)}
        </select>
-       <span className="mt-1 block text-xs text-zinc-400">Puedes atacar invocaciones para reducir su integridad y destruirlas al llegar a su límite de impactos. Los espejos siguen reflejando magia.</span>
+       <span className="mt-1 block text-xs text-zinc-400">{temporal
+        ?"Los ataques dirigidos a criaturas y objetos están pendientes de integración temporal. Por ahora solo puedes atacar al rival principal."
+        :"Puedes atacar invocaciones para reducir su integridad y destruirlas al llegar a su límite de impactos. Los espejos siguen reflejando magia."}</span>
       </label>}
       <p className="mb-2 text-xs text-zinc-400">{attackMode==="MAGIC_AREA"
        ? preparedAreaSkill?.attackArea
@@ -1526,6 +1532,9 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
     {error&&<p role="alert" className="mb-3 text-sm text-rose-300">{error}</p>}
      <section className="rounded-xl border border-amber-400/30 bg-zinc-950 p-3">
       <h3 className="font-semibold text-amber-200">Mini boost de karma 🪷</h3>
+      {temporal&&<p role="status" className="mt-2 rounded border border-amber-500/50 p-2 text-xs text-amber-200">
+       El mini boost todavía no tiene un cargo de karma autorizado y atómico en el reloj compartido; no está disponible para nuevas activaciones aquí.
+      </p>}
       <p className="mt-1 text-xs text-zinc-400">2 karma por +1 en una estadística base. Toda la distribución cuesta una sola acción (1 PA); el karma gastado no se recupera y los bonos terminan con el combate.</p>
       <p className="mt-2 text-sm">Saldo: <b>{karmaAvailable} 🪷</b> · Gasto seleccionado: <b>{karmaCost} 🪷</b> · Coste de acción: <b>1 PA</b></p>
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -1537,7 +1546,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
          className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2"/>
        </label>)}
       </div>
-      <button type="button" disabled={!ready||karmaPoints<=0||karmaCost>karmaAvailable||
+      <button type="button" disabled={temporal||!ready||karmaPoints<=0||karmaCost>karmaAvailable||
         Object.values(karmaAllocation).some(n=>!Number.isSafeInteger(n)||n<0)}
        onClick={boostKarma} className="mt-3 rounded-lg border border-amber-400 px-4 py-2 font-semibold text-amber-200 disabled:opacity-40">
        Activar boost ({karmaCost} 🪷, 1 PA)
@@ -1691,7 +1700,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
     </label>}
     <button type="button" disabled={!ready||busy||
      defense==="BLOCK"&&!activeBlockSlot||
-     defense==="DODGE"&&!predictedCenter||
+     defense==="DODGE"&&(!predictedCenter||remainingClockPa<2)||
      defense==="COUNTER"&&!counterPlan||
      defense==="MAGIC_FIELD"&&(state.mana?.[side]?.current??0)<1||
      defense==="CONSTRUCTION"}
@@ -1709,8 +1718,11 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
      }}
      className="mt-4 w-full rounded-lg bg-amber-400 px-4 py-3 font-semibold text-zinc-950 disabled:opacity-35">
      {defense==="NONE"?"Esperar sin reaccionar":"Preparar "+(options.find(x=>x.value===defense)?.label.toLowerCase()??"defensa")+
-      (defense==="DODGE"&&dodgeDirection!=="WEAPON"?" · 2 PA":" · 1 PA")}
+      (defense==="DODGE"?" · 2 PA":" · 1 PA")}
     </button>
+    {defense==="DODGE"&&remainingClockPa<2&&<p role="status" className="mt-2 text-xs text-amber-300">
+     Esquivar con desplazamiento requiere 2 PA. Elige una defensa de 1 PA o espera.
+    </p>}
    </CombatDialog>}
    <CombatDialog open={panel==="stats"} title="Estado y estadísticas" onClose={closePanel}>
     <p className="mb-3 text-xs text-zinc-400">Estadísticas y recursos del encuentro actual. Los modificadores temporales no se guardan en la ficha.</p>

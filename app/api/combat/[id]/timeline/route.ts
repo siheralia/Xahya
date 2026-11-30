@@ -18,6 +18,8 @@ import {advanceExperimentalTimeline,submitExperimentalTimelineCommand,
 import {approvedLabSkillPlan,listApprovedLabSkills} from "@/lib/combat/timeline-lab-skills";
 import {commitV2InventoryMutations} from "@/lib/combat/timeline-inventory-commit";
 import {compileCombatConsumable} from "@/lib/items/combat-consumables";
+import {approveTemporalKarma} from "@/lib/combat/timeline-karma-approval";
+import {readStatisticsCatalog,CORE_BASIC_STAT_KEYS} from "@/lib/stats/dynamic";
 import type {CombatState} from "@/lib/combat/turn-engine";
 
 type SavedV2={version:2;clock:TimelineDeclarationSession["clock"];
@@ -93,7 +95,21 @@ export async function GET(req:Request,{params}:{params:Promise<{id:string}>}){
      ?Number((accessInfo.session.npcStats as any)?.opponentCharacterId??0)
      :Number(accessInfo.session.playerCharacterId);
  const skills=actingId?await listApprovedLabSkills(actingId).catch(()=>[]):[];
- const text=JSON.stringify({...payload,skills});
+ const karma:Partial<Record<Side,number>>={};
+ let boostStats:Array<{key:string;label:string}>=[];
+ if(accessInfo.viewerSide!=="SPECTATOR"&&actingId){
+   const resource=(db.orm.public as any).CharacterResource;
+   const row=await resource.where({characterId:actingId}).first();
+   karma[accessInfo.viewerSide]=Number(row?.karma??0);
+   const basic=new Map([...CORE_BASIC_STAT_KEYS].map(key=>[key,{key,label:key}]));
+   for(const stat of await readStatisticsCatalog()){
+     if(stat.kind==="basic"&&stat.active!==false)
+       basic.set(stat.key,{key:stat.key,label:stat.name||stat.key});
+     else if(stat.kind==="basic"&&stat.active===false)basic.delete(stat.key);
+   }
+   boostStats=[...basic.values()];
+ }
+ const text=JSON.stringify({...payload,skills,karma,boostStats});
  const etag=combatSnapshotEtag(text);
  const headers={"ETag":etag,"Cache-Control":"private, no-store","Vary":"Cookie"};
  if(combatEtagMatches(req.headers.get("if-none-match"),etag))
@@ -134,8 +150,10 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
      const advance=body.command?.kind==="ADVANCE";
      const cast=body.command?.kind==="CAST_SKILL";
      const useItem=body.command?.kind==="USE_ITEM";
+     const boost=body.command?.kind==="BOOST_KARMA";
      const actionId=String(body.requestId??"");
-     const command=cast||useItem?{...body.command,requestId:actionId}:body.command;
+     const command=cast||useItem||boost
+       ?{...body.command,requestId:actionId}:body.command;
      // The final strike may have committed while the HTTP response was
      // lost. Return the stored terminal snapshot ONLY for the identical
      // authenticated command and original receipt. No inventory/PA writes.
@@ -148,8 +166,27 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
        return {...publicPayload(original.combat,original.timeline,
            accessInfo.viewerSide),replayed:true,batches:0};
      }
-     const onBatch=async(before:CombatState,after:CombatState)=>
-       commitV2InventoryMutations(before,after,tx);
+     const onBatch=async(before:CombatState,after:CombatState)=>{
+       await commitV2InventoryMutations(before,after,tx);
+       // Charge ONLY newly completed V1 boosts, identified by their
+       // unforgeable server-computed receipt. A queued action has no fee.
+       // This executes under the same CombatSession row lock as its result.
+       const previous=new Set(before.processedKarmaRequests??[]);
+       for(const requestId of after.processedKarmaRequests??[]){
+         if(previous.has(requestId))continue;
+         const log=(after.narrativeHistory??after.log).find(e=>
+           e.kind==="KARMA"&&e.requestId===requestId);
+         const characterId=log?.by?after.actors[log.by].characterId:null;
+         const cost=log?.karmaSpent;
+         if(!characterId||!Number.isSafeInteger(cost)||!cost||cost<1)
+           throw new Error("La reserva temporal de karma no tiene cargo verificable.");
+         const debit=db.raw.sql`UPDATE public."characterResource"
+           SET karma=karma-${cost} WHERE "characterId"=${characterId} AND karma>=${cost}`
+           .affectedCount().build();
+         if((await tx.execute(debit)).affectedRows!==1)
+           throw new Error("Karma insuficiente para completar el bono temporal.");
+       }
+     };
      // ADVANCE is server-side NPC/workflow progress ONLY, not a paid action.
      if(advance&&(pvp||Object.keys(body.command).length!==1))
        throw new Error("Solo el entrenamiento admite avance autónomo del NPC.");
@@ -161,6 +198,19 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
        ?await approvedLabSkillPlan(
           Number(original.combat.actors[owner].characterId),Number(command.skillId),tx)
        :undefined;
+     const approvedKarma=boost&&!isReplay
+       ?await approveTemporalKarma(
+          Number(original.combat.actors[owner].characterId),
+          actionId,command.allocation,tx,
+          original.combat.karmaBoosts?.[owner]??{})
+       :undefined;
+     if(approvedKarma){
+       const resource=(tx.orm.public as any).CharacterResource;
+       const characterId=Number(original.combat.actors[owner].characterId);
+       const row=await resource.where({characterId}).first();
+       if(!row||Number(row.karma)<approvedKarma.cost)
+         throw new Error("Karma insuficiente para reservar la potenciación.");
+     }
      // The original combat snapshot records exact item copy, action and
      // amount. Verify the official recipe has not changed since creation.
      if(useItem&&!isReplay){
@@ -174,7 +224,8 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
          stock.amount!==recipe.amount)
          throw new Error("La receta o copia de inventario cambió. Crea un encuentro nuevo.");
      }
-     const context=approvedSkill?{approvedSkill}:{};
+     const context={...(approvedSkill?{approvedSkill}:{}),
+       ...(approvedKarma?{approvedKarma}:{})};
      const result=advance
        ?{...await advanceExperimentalTimeline(original.combat,
           original.timeline,dice,20,onBatch),replayed:false}

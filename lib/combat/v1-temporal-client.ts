@@ -15,6 +15,8 @@ export type TimelineEncounterResponse={
  viewerSide?:Side|"SPECTATOR";pvp?:boolean;
  timeline:SharedClockDisplay;
  skills?:Array<{id:number;name:string}>;
+ karma?:Partial<Record<Side,number>>;
+ boostStats?:Array<{key:string;label:string}>;
  batches?:number;replayed?:boolean;
 };
 export type V1TemporalView={
@@ -44,6 +46,8 @@ export function projectTimelineToV1(
  }
  return {state:response.state,permissions,canMove,
    timeline:response.timeline,
+   ...(response.karma?{karma:response.karma}:{}),
+   ...(response.boostStats?{boostStats:response.boostStats}:{}),
    ...(Array.isArray(response.skills)
      ?{supportedSkillIds:response.skills.map(skill=>skill.id)
        .filter(id=>Number.isSafeInteger(id)&&id>0)}:{})};

@@ -53,8 +53,12 @@ export function parseExperimentalV2Command(raw:unknown):TimelineCombatCommand{
    return raw as TimelineCombatCommand;
  case "PREPARE_REACTION":
    if(!keys(raw,["kind","defense","defenseAngle","predictedCenter",
-     "dodgeDirection","counterMagic"])||
-     !["DODGE","ENDURE","REPEL","DEFLECT","MAGIC_FIELD","COUNTER"].includes(String(raw.defense))||
+     "dodgeDirection","counterMagic","constructionId"])||
+     !["DODGE","ENDURE","REPEL","DEFLECT","MAGIC_FIELD","COUNTER","CONSTRUCTION"].includes(String(raw.defense))||
+     raw.constructionId!==undefined&&
+       (typeof raw.constructionId!=="string"||
+        raw.constructionId.length<1||raw.constructionId.length>160)||
+     (raw.defense==="CONSTRUCTION")!==(raw.constructionId!==undefined)||
      raw.predictedCenter!==undefined&&!position(raw.predictedCenter)||
      raw.defenseAngle!==undefined&&
        (typeof raw.defenseAngle!=="number"||!Number.isFinite(raw.defenseAngle))||

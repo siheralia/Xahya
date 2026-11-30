@@ -54,7 +54,7 @@ test("V1 interface cannot falsely promise unsupported temporal powers",()=>{
   "CombatVerticalActionPlane","CombatSkillLoadout","CombatEquipmentStatus",
   "CombatMusicPlayer"])
   assert.ok(page.includes(feature),feature);
- assert.match(page,/disabled=\{temporal\|\|!ready\|\|karmaPoints<=0/);
+ assert.match(page,/disabled=\{!ready\|\|karmaPoints<=0/);
  assert.match(page,/disabled=\{!ready\|\|temporal\}/);
  assert.match(page,/value=\{selectedAttackTargetId\} disabled=\{temporal\}/);
  assert.match(page,/temporalDodgeMoves&&remainingClockPa<2/);
@@ -77,8 +77,10 @@ test("private PvP timeline never lets spectators or the opposing owner act",()=>
 });
 
 test("unsupported V1 command kinds are never silently converted to fake effects",()=>{
- assert.throws(()=>v1IntentToTimeline({kind:"BOOST_KARMA",
-  allocation:{strength:1},requestId:"audit-karma-001"}),/autorización/);
+ assert.deepEqual(parseExperimentalV2Command(
+  v1IntentToTimeline({kind:"BOOST_KARMA",
+   allocation:{strength:1},requestId:"audit-karma-001"})),
+  {kind:"BOOST_KARMA",allocation:{strength:1},requestId:"audit-karma-001"});
  assert.throws(()=>parseExperimentalV2Command({kind:"COMMAND_SUMMON",
   summonId:"pet",order:"ACT"}),/Orden no disponible/);
  assert.throws(()=>parseExperimentalV2Command({kind:"ATTACK",

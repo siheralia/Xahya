@@ -55,8 +55,8 @@ test("V1 interface cannot falsely promise unsupported temporal powers",()=>{
   "CombatMusicPlayer"])
   assert.ok(page.includes(feature),feature);
  assert.match(page,/disabled=\{!ready\|\|karmaPoints<=0/);
- assert.match(page,/disabled=\{!ready\|\|temporal\}/);
- assert.match(page,/value=\{selectedAttackTargetId\} disabled=\{temporal\}/);
+ assert.match(page,/kind:"COMMAND_SUMMON",summonId:summon.id,order:"ATTACK"/);
+ assert.match(page,/value=\{selectedAttackTargetId\} disabled=\{!secondaryTargetSupported\}/);
  assert.match(page,/temporalDodgeMoves&&remainingClockPa<2/);
  assert.match(page,/if\(sequence===snapshotSequence\.current\)/);
 });
@@ -81,12 +81,14 @@ test("unsupported V1 command kinds are never silently converted to fake effects"
   v1IntentToTimeline({kind:"BOOST_KARMA",
    allocation:{strength:1},requestId:"audit-karma-001"})),
   {kind:"BOOST_KARMA",allocation:{strength:1},requestId:"audit-karma-001"});
- assert.throws(()=>parseExperimentalV2Command({kind:"COMMAND_SUMMON",
-  summonId:"pet",order:"ACT"}),/Orden no disponible/);
- assert.throws(()=>parseExperimentalV2Command({kind:"ATTACK",
+ assert.deepEqual(parseExperimentalV2Command({kind:"COMMAND_SUMMON",
+  summonId:"pet",order:"ACT"}),{kind:"COMMAND_SUMMON",summonId:"pet",order:"ACT"});
+ assert.equal(parseExperimentalV2Command({kind:"ATTACK",
   attackType:"BLUNT",attackSource:"FIST_RIGHT",
-  trajectory:[{x:0,y:0},{x:1,y:1}],targetSummonId:"pet"}),
- /Orden no disponible/);
+  trajectory:[{x:0,y:0},{x:1,y:1}],targetSummonId:"pet"}).targetSummonId,"pet");
+ assert.throws(()=>parseExperimentalV2Command({kind:"ATTACK",
+  attackType:"BLUNT",attackSource:"FIST_RIGHT",rangedPhysical:true,
+  trajectory:[{x:0,y:0},{x:1,y:1}],targetSummonId:"pet"}),/Orden no disponible/);
 });
 
 

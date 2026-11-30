@@ -248,6 +248,16 @@ export async function resolveBasicTimelineWindow(
      });
    let posture=timelineDefenseForImpact(reaction,incoming);
    const actualEvent=activeTimelineReactionAt(batchState,rival,event.endsAtTick);
+   if(posture.defense==="CONSTRUCTION"){
+     // A posture owns its PA for the whole interval, but a wall destroyed
+     // by an earlier blow is no longer a valid source of cover. V1 must
+     // receive NONE rather than throwing and stranding the next impact.
+     const wall=snapshot.constructions?.find(c=>
+       c.id===posture.constructionId&&c.owner===rival&&
+       c.form==="BLOCK"&&c.tangible&&(c.durability??0)>0&&
+       Math.hypot(c.center.x-.5,c.center.y-.5)<=.35);
+     if(!wall)posture={kind:"DEFEND",defense:"NONE"};
+   }
    if(posture.defense==="COUNTER"){
      // An autonomous creature/mirror is not a legal V1 counter target.
      // One paid posture grants at most one retaliation, even against two

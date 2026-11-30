@@ -317,7 +317,9 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
    snapshotEtag.current=null;
    const nextView:View|null=temporal?projectTimelineToV1(data):null;
    setView(v=>nextView?{...nextView,
-     supportedSkillIds:nextView.supportedSkillIds??v?.supportedSkillIds}:
+     supportedSkillIds:nextView.supportedSkillIds??v?.supportedSkillIds,
+     karma:nextView.karma??v?.karma,
+     boostStats:nextView.boostStats??v?.boostStats}:
      (v?{...v,state:data.state}:v));
    // Basic actions also need immediate outcome feedback. Previously only
    // skills, consumables and karma showed a response near the controls.
@@ -334,7 +336,9 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
     try{window.sessionStorage.removeItem("xahya-pending-combat:"+id+":"+side);}
     catch{ /* Storage may be unavailable. */ }
    }
-   if(command.kind==="BOOST_KARMA"){setKarmaAllocation({});karmaRequestRef.current=null;void load();}
+   if(command.kind==="BOOST_KARMA"){
+    setKarmaAllocation({});karmaRequestRef.current=null;void load();
+   }
    if(command.kind==="DEFEND")setPredictedCenter(null);
    if(command.kind==="ATTACK"||command.kind==="CAST_SKILL"||command.kind==="MOVE"||command.kind==="WAIT")
     setAttackOptionsOpen(false);
@@ -352,7 +356,9 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
     setActionFeedback(temporal&&data.batches===0?"Habilidad programada; espera su resolución.":event?.summary??"Habilidad ejecutada. Revisa el registro de combate.");
     setPanel("none");setFieldMode("MOVE");setConstructionCenter(null);setConstructionFieldPoint(null);setPreparedAreaSkill(null);
    }else if(command.kind==="BOOST_KARMA"){
-    setActionFeedback("Mini boost aplicado: el karma se descontó y los bonos duran este combate.");
+    setActionFeedback(temporal&&data.batches===0
+     ?"Potenciación reservada: el karma se descontará al completar su intervalo."
+     :"Mini boost aplicado: el karma se descontó y los bonos duran este combate.");
     setPanel("none");
    }
    const evt=(data.state as CombatState).log.filter(e=>e.kind==="RESOLVE").at(-1);
@@ -1542,8 +1548,8 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
     {error&&<p role="alert" className="mb-3 text-sm text-rose-300">{error}</p>}
      <section className="rounded-xl border border-amber-400/30 bg-zinc-950 p-3">
       <h3 className="font-semibold text-amber-200">Mini boost de karma 🪷</h3>
-      {temporal&&<p role="status" className="mt-2 rounded border border-amber-500/50 p-2 text-xs text-amber-200">
-       El mini boost todavía no tiene un cargo de karma autorizado y atómico en el reloj compartido; no está disponible para nuevas activaciones aquí.
+      {temporal&&<p role="status" className="mt-2 rounded border border-cyan-500/50 p-2 text-xs text-cyan-200">
+       La potenciación ocupa una acción de 1 PA. Sus estadísticas se aplican al terminar y el karma real se descuenta una sola vez en esa misma transacción.
       </p>}
       <p className="mt-1 text-xs text-zinc-400">2 karma por +1 en una estadística base. Toda la distribución cuesta una sola acción (1 PA); el karma gastado no se recupera y los bonos terminan con el combate.</p>
       <p className="mt-2 text-sm">Saldo: <b>{karmaAvailable} 🪷</b> · Gasto seleccionado: <b>{karmaCost} 🪷</b> · Coste de acción: <b>1 PA</b></p>
@@ -1556,7 +1562,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
          className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2"/>
        </label>)}
       </div>
-      <button type="button" disabled={temporal||!ready||karmaPoints<=0||karmaCost>karmaAvailable||
+      <button type="button" disabled={!ready||karmaPoints<=0||karmaCost>karmaAvailable||
         Object.values(karmaAllocation).some(n=>!Number.isSafeInteger(n)||n<0)}
        onClick={boostKarma} className="mt-3 rounded-lg border border-amber-400 px-4 py-2 font-semibold text-amber-200 disabled:opacity-40">
        Activar boost ({karmaCost} 🪷, 1 PA)

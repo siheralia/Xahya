@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {newCombatState,actionPoints} from "../lib/combat/turn-engine.ts";
+import {newCombatState,actionPoints,turnTicks} from "../lib/combat/turn-engine.ts";
 import {compileCombatSkill} from "../lib/combat/skill-casting.ts";
 import {
  newTimelineDeclarationSession,declareTimelineCommand,
@@ -318,7 +318,8 @@ test("V1 targeted mirror contact in the clock uses official object damage withou
  t=wait(t,c,"NPC","wait-target-mirror-1");
  const out=await resolveBasicTimelineWindow(c,t,dice);
  assert.ok(out);
- assert.equal(out.combat.tick,10);
+ assert.equal(out.combat.tick,turnTicks(c.actors.PLAYER,"BLUNT"),
+   "weapon handling determines actual attack duration on the global clock");
  assert.equal(out.combat.constructions[0].durability,75);
  assert.equal(out.combat.actors.PLAYER.equippedWeapon.durability,96);
  assert.equal(out.combat.actors.PLAYER.hp,starting.actors.PLAYER.hp);

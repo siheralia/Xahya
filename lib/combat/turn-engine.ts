@@ -144,6 +144,7 @@ export type CombatLog = {
   /** Visible only after resolution; canvas origin of a mirror ray. */
   mirrorOrigin?:Point;
   karmaSpent?:number; karmaAllocation?:Record<string,number>; constructionId?:string;
+  /** Server-only action receipt for a real karma-wallet debit. */ requestId?:string;
   summonId?:string;
   movementDirection?:"TOWARD"|"AWAY"|"WEAPON"|"VECTOR"; moveMeters?:number;
   fieldPosition?:Point;
@@ -266,7 +267,7 @@ export function applyResolvedKarmaBoost(
  if(state.activeBlocks)delete state.activeBlocks[by];
  spend(state,actor,turnTicks(actor)); // exactly one PA, independently of allocated points
  state.tick=Math.max(state.tick,actionClockTick(state,actor));
- addLog(state,{kind:"KARMA",tick:state.tick,by,karmaSpent:cost,karmaAllocation:{...allocation},
+ addLog(state,{kind:"KARMA",tick:state.tick,by,requestId,karmaSpent:cost,karmaAllocation:{...allocation},
   summary:actor.name+" gastó "+cost+" karma para aumentar "+Object.entries(allocation).map(([key,n])=>key+" +"+n).join(", ")});
  advanceRoundIfComplete(state);
  return state;

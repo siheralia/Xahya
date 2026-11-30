@@ -93,8 +93,12 @@ test("V1 full precision trajectories survive the clock parser, no invented 16-po
 });
 
 test("unsupported physical-world commands fail explicitly, never disappear silently",()=>{
- assert.throws(()=>v1IntentToTimeline({kind:"BOOST_KARMA",requestId:"stable-karma-123",
-   allocation:{strength:1}}),/autorización/);
+ assert.deepEqual(v1IntentToTimeline({kind:"BOOST_KARMA",requestId:"stable-karma-123",
+   allocation:{strength:1}}),{kind:"BOOST_KARMA",requestId:"stable-karma-123",
+   allocation:{strength:1}});
+ assert.throws(()=>parseExperimentalV2Command({kind:"BOOST_KARMA",
+   requestId:"stable-karma-123",allocation:{strength:1},cost:0}),
+   /Orden no disponible/);
  assert.throws(()=>v1IntentToTimeline({kind:"DEFEND",defense:"DODGE",
    predictedCenter:{x:.5,y:.5},dodgeDirection:"WEAPON"}),/trayectoria temporal/);
  assert.deepEqual(v1IntentToTimeline({kind:"WAIT",requestId:"stable-wait-123"}),

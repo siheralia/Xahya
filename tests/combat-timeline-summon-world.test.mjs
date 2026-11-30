@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {newCombatState,actionPoints,turnTicks} from "../lib/combat/turn-engine.ts";
+import {newCombatState,actionPoints,turnTicks,applyCombatCommand} from "../lib/combat/turn-engine.ts";
 import {compileCombatSkill} from "../lib/combat/skill-casting.ts";
 import {
  newTimelineDeclarationSession,declareTimelineCommand,
@@ -310,18 +310,23 @@ test("V1 targeted mirror contact in the clock uses official object damage withou
      attackType:"PIERCE"},
  }];
  const starting=structuredClone(c);
- let t=declareTimelineCommand(newTimelineDeclarationSession(c),c,"PLAYER",{
-  kind:"ATTACK",attackType:"BLUNT",attackSource:"MAIN_HAND",
+ const physical={kind:"ATTACK",attackType:"BLUNT",attackSource:"MAIN_HAND",
   targetConstructionId:"mirror-direct",
-  trajectory:[{x:.1,y:.9},{x:.5,y:.5}],
- },"v1-targeted-mirror-01");
+  trajectory:[{x:.1,y:.9},{x:.5,y:.5}]};
+ const legacy=applyCombatCommand(c,"PLAYER",physical,dice());
+ let t=declareTimelineCommand(newTimelineDeclarationSession(c),c,"PLAYER",
+  physical,"v1-targeted-mirror-01");
  t=wait(t,c,"NPC","wait-target-mirror-1");
  const out=await resolveBasicTimelineWindow(c,t,dice);
  assert.ok(out);
  assert.equal(out.combat.tick,turnTicks(c.actors.PLAYER,"BLUNT"),
    "weapon handling determines actual attack duration on the global clock");
- assert.equal(out.combat.constructions[0].durability,75);
- assert.equal(out.combat.actors.PLAYER.equippedWeapon.durability,96);
+ assert.equal(out.combat.constructions[0].durability,
+   legacy.constructions[0].durability,
+   "the clock must use the real V1 mirror damage for the same actor stats");
+ assert.equal(out.combat.actors.PLAYER.equippedWeapon.durability,
+   legacy.actors.PLAYER.equippedWeapon.durability,
+   "weapon wear must match V1, not a guessed 25-point mirror hit");
  assert.equal(out.combat.actors.PLAYER.hp,starting.actors.PLAYER.hp);
  assert.equal(out.combat.actors.NPC.hp,starting.actors.NPC.hp);
  assert.deepEqual(c,starting);

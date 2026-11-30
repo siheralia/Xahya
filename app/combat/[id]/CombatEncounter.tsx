@@ -1229,7 +1229,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
          </select>
         </label>}
         <div className="flex flex-wrap gap-2">
-         <button type="button" disabled={!ready||temporal} title={temporal?"La orden inmediata a criaturas aún no tiene resolutor temporal":undefined}
+         <button type="button" disabled={!ready}
           onClick={()=>void submit({kind:"COMMAND_SUMMON",summonId:summon.id,order:"ACT",
             chosenStat:selectedStat,chosenStatusId:selectedStatusId})}
           className="rounded border border-emerald-500/60 px-3 py-2 text-emerald-200 disabled:opacity-40">
@@ -1241,14 +1241,14 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
           onClick={()=>drawnMovement&&void submit({kind:"COMMAND_SUMMON",summonId:summon.id,order:"MOVE",planarMove:drawnMovement})}
           className="rounded border border-cyan-600/50 px-3 py-2 text-cyan-200 disabled:opacity-40">Mover según trazo</button>}
          {summon.behavior.target==="OPPONENT"&&(summon.behavior.mode==="ATTACK"||summon.behavior.allowedModes.includes("MANUAL"))&&
-          <button type="button" disabled={!ready||temporal} title={temporal?"La orden manual de ataque aún no tiene resolutor temporal":undefined}
+          <button type="button" disabled={!ready}
            onClick={()=>void submit({kind:"COMMAND_SUMMON",summonId:summon.id,order:"ATTACK",
              chosenStat:selectedStat,chosenStatusId:selectedStatusId})}
            className="rounded border border-rose-600/50 px-3 py-2 text-rose-200 disabled:opacity-40">
            Ordenar ataque (1 PA)
           </button>}
-         {temporal&&<p role="status" className="w-full text-xs text-amber-300">
-          Las órdenes manuales de ataque y acción inmediata de criaturas aún requieren integración temporal. Sus comportamientos automáticos sí continúan.
+         {temporal&&<p role="status" className="w-full text-xs text-cyan-200">
+          La orden manual reserva 1 PA y se resuelve al finalizar su intervalo, sin adelantar los ataques automáticos de la criatura.
          </p>}
         </div>
        </div>}

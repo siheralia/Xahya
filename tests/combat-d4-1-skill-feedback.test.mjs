@@ -56,7 +56,9 @@ test("D4.1: unsupported/disabled modular graphs never become castable",()=>{
 test("D4.1: roster keeps the original server-aligned block and exposes reason to accessibility APIs",()=>{
  const source=readFileSync(new URL("../app/combat/[id]/CombatSkillLoadout.tsx",import.meta.url),"utf8");
  assert.match(source,/!canUseSkill\|\|invalidAttackMovement\|\|busy/);
- assert.match(source,/const blockers=combatSkillBlockers\(skill/);
+ assert.match(source,/\.\.\.combatSkillBlockers\(skill/);
+ assert.match(source,/const unsupportedInTimeline=temporal&&temporalSupportedSkillIds\?\.includes\(skill\.id\)!==true/);
+ assert.match(source,/const blocked=unsupportedInTimeline\|\|/);
  assert.match(source,/disabled=\{blocked\} aria-describedby=\{blockers.length\?blockersId:undefined\}/);
  assert.match(source,/blockers\.map\(\(reason,index\)=>/);
  assert.match(source,/No ejecutable/);

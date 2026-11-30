@@ -21,7 +21,7 @@ import type {CombatConstruction} from "./constructs.ts";
 import {assertMovementClear,measuredBlock} from "./physical-obstacles.ts";
 import type {CombatSummon} from "./summons.ts";
 import {upkeepTimelineSummonsAtRound} from "./timeline-summon-world.ts";
-import {applyResolvedKarmaBoost,applyWeaponSelfRepairAtRoundStart} from "./turn-engine.ts";
+import {applyResolvedKarmaBoost,applyWeaponSelfRepairAtRoundStart,clearKarmaBoostsAtCombatEnd} from "./turn-engine.ts";
 import {assertApprovedV2Passives,applyV2ApprovedPassiveRoundStart,
  applyV2ApprovedPassiveContact} from "./timeline-approved-passives.ts";
 import {applyTimelineEquipmentWear} from "./timeline-equipment-replay.ts";
@@ -1004,6 +1004,9 @@ export function commitAuthorizedTimelineBatch(
    next.narrativeHistory.push(end);
    next.log.push(end);
    next.log=next.log.slice(-100);
+   // V1 temporary karma bonuses end WITH the encounter, never on the real
+   // character sheet. The same original V1 cleanup must run in both modes.
+   clearKarmaBoostsAtCombatEnd(next);
    next.narrativeText=narrateCombat(next.narrativeHistory,next.actors);
    next.narrativeVersion=COMBAT_NARRATIVE_VERSION;
  }

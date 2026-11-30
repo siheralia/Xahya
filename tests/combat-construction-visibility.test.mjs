@@ -45,7 +45,9 @@ test("construction panel requires eligible CREATE skills, is generic, and keeps 
  assert.match(parent,/\(state\.constructions\?\?\[\]\)\.length>0/);
  assert.match(parent,/canCreateMaterialBlocks&&<label className="mt-3 block text-sm">/);
  assert.match(parent,/onConstructionMaterialsChange=\{onConstructionMaterialsChange\}/);
- assert.match(child,/availableConstructionMaterials\(skills\[side\]\?\?\[\]\)/);
+ assert.match(child,/availableConstructionMaterials\(\(skills\[side\]\?\?\[\]\)\.filter/);
+ assert.match(child,/!temporal\|\|temporalSupportedSkillIds\?\.includes\(skill\.id\)===true/,
+  "only server-approved temporal construction materials can enable the builder");
  const description=parent.split("\n").find(line=>line.includes("Las propiedades dependen del material"))??"";
  assert.match(description,/Las propiedades dependen del material/);
  assert.doesNotMatch(description,/Fotoconstrucción|Sikatā|Sikata|Espejo mágico/i);

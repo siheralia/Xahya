@@ -181,8 +181,17 @@ export function parseExperimentalV2Command(raw:unknown):TimelineCombatCommand{
    const heights=raw.projectileHeights;
    if(!keys(raw,["kind","attackType","attackSource","usesMagic","trajectory",
       "areaCenter","rangedPhysical","throwWeapon","projectileHeights",
-      "planarMove","movementOrder"])||
+      "planarMove","movementOrder","targetSummonId","targetConstructionId"])||
      !types.includes(String(raw.attackType))||
+     raw.targetSummonId!==undefined&&
+       (typeof raw.targetSummonId!=="string"||
+        !/^[a-zA-Z0-9_.:-]{1,160}$/.test(raw.targetSummonId))||
+     raw.targetConstructionId!==undefined&&
+       (typeof raw.targetConstructionId!=="string"||
+        !/^[a-zA-Z0-9_.:-]{1,160}$/.test(raw.targetConstructionId))||
+     raw.targetSummonId!==undefined&&raw.targetConstructionId!==undefined||
+     (raw.targetSummonId!==undefined||raw.targetConstructionId!==undefined)&&
+       (raw.rangedPhysical===true||raw.throwWeapon===true)||
      raw.attackSource!==undefined&&!sources.includes(String(raw.attackSource))||
      raw.usesMagic!==undefined&&typeof raw.usesMagic!=="boolean"||
      raw.rangedPhysical!==undefined&&typeof raw.rangedPhysical!=="boolean"||

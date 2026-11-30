@@ -90,9 +90,20 @@ export function parseExperimentalV2Command(raw:unknown):TimelineCombatCommand{
  case "COMMAND_SUMMON":{
    const id=raw.summonId;
    if(!keys(raw,["kind","summonId","order","targetId","newBehavior",
-      "planarMove"])||
+      "planarMove","chosenStat","chosenStatusId"])||
       typeof id!=="string"||id.length<1||id.length>160||
-      !["CHANGE_BEHAVIOR","CHANGE_TARGET","MOVE"].includes(String(raw.order))||
+      !["CHANGE_BEHAVIOR","CHANGE_TARGET","MOVE","ACT","ATTACK"].includes(String(raw.order))||
+      (raw.chosenStat!==undefined||raw.chosenStatusId!==undefined)&&
+        !["ACT","ATTACK"].includes(String(raw.order))||
+      raw.chosenStat!==undefined&&
+        (typeof raw.chosenStat!=="string"||raw.chosenStat.length>64||
+         !/^[a-zA-Z][a-zA-Z0-9_.:-]*$/.test(raw.chosenStat))||
+      raw.chosenStatusId!==undefined&&
+        (typeof raw.chosenStatusId!=="string"||raw.chosenStatusId.length>160||
+         !/^[a-zA-Z0-9_.:-]+$/.test(raw.chosenStatusId))||
+      ["ACT","ATTACK"].includes(String(raw.order))&&
+        (raw.newBehavior!==undefined||raw.targetId!==undefined||
+         raw.planarMove!==undefined)||
       raw.order==="CHANGE_BEHAVIOR"&&
         (!["FOLLOW","ATTACK","PROTECT","HOLD","MANUAL"]
           .includes(String(raw.newBehavior))||

@@ -474,8 +474,11 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
  const enemyMirrors=state?.constructions?.filter(c=>c.owner!==side&&c.form==="MIRROR"&&(c.durability??0)>0)??[];
  const enemySummons=state?.summons?.filter(c=>c.owner!==side)??[];
  const alliedSummons=state?.summons?.filter(c=>c.owner===side)??[];
- const selectedAttackTargetId=!temporal&&(enemyMirrors.some(c=>c.id===attackTargetId)||
-   enemySummons.some(c=>"SUMMON:"+c.id===attackTargetId))?attackTargetId:"";
+ const secondaryTargetSupported=!temporal||
+   (attackMode!=="RANGED"&&attackMode!=="THROW"&&!preparedAreaSkill);
+ const selectedAttackTargetId=secondaryTargetSupported&&
+   (enemyMirrors.some(c=>c.id===attackTargetId)||
+    enemySummons.some(c=>"SUMMON:"+c.id===attackTargetId))?attackTargetId:"";
  const selectedSummonId=selectedAttackTargetId.startsWith("SUMMON:")?
    selectedAttackTargetId.slice(7):undefined;
  const selectedMirrorId=selectedSummonId?undefined:selectedAttackTargetId||undefined;
@@ -1444,7 +1447,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
        </div>
       </details>}
       {(enemyMirrors.length>0||enemySummons.length>0)&&<label className="mb-3 block text-sm">Objetivo del ataque
-       <select value={selectedAttackTargetId} disabled={temporal} onChange={e=>setAttackTargetId(e.target.value)}
+       <select value={selectedAttackTargetId} disabled={!secondaryTargetSupported} onChange={e=>setAttackTargetId(e.target.value)}
         className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 disabled:opacity-50">
         <option value="">Personaje rival</option>
         {enemySummons.map(summon=><option key={summon.id} value={"SUMMON:"+summon.id}>
@@ -1455,7 +1458,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
         </option>)}
        </select>
        <span className="mt-1 block text-xs text-zinc-400">{temporal
-        ?"Los ataques dirigidos a criaturas y objetos están pendientes de integración temporal. Por ahora solo puedes atacar al rival principal."
+        ?"Puedes dirigir golpes físicos y magia básica a criaturas o espejos. Los proyectiles y algunas habilidades contra objetivos secundarios siguen pendientes de su recorrido temporal."
         :"Puedes atacar invocaciones para reducir su integridad y destruirlas al llegar a su límite de impactos. Los espejos siguen reflejando magia."}</span>
       </label>}
       <p className="mb-2 text-xs text-zinc-400">{attackMode==="MAGIC_AREA"
@@ -1650,7 +1653,8 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
    <CombatSkillLoadout encounterId={id} side={side} authorized={hasAccess}
     onPrepareArea={prepareAreaSkill} preparedAreaSkillId={preparedAreaSkill?.id??null}
     canUseSkill={ready}
-    canUseAttackSkill={ready&&!missingMoveTrace&&(!preparedMovement||canCombineAttack)} busy={busy} round={state.round}
+    canUseAttackSkill={ready&&!missingMoveTrace&&(!preparedMovement||canCombineAttack)&&
+      (!temporal||!selectedAttackTargetId)} busy={busy} round={state.round}
     mana={state.mana?.[side]?.current??null}
     cooldowns={state.skillCooldowns?.[side]??{}}
     chargeState={state}

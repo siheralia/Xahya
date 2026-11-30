@@ -36,6 +36,8 @@ export function publicV2CombatState(
  delete state.itemRepairsThisRound;
  delete state.karmaBoostDeltas;
  delete state.mirrorRayQueue;
+ // Request IDs are ledger secrets, not combat telemetry.
+ for(const log of state.log??[])delete log.requestId;
  delete state.trainingNpc; // NPC AI's frozen hidden spells are server-only
  // Only the authenticated owner has access to their own materialized stock,
  // cooldowns, chosen charge wallet and item-copy identifiers.

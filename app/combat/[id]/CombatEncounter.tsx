@@ -227,7 +227,12 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
    }
    if(key)lastResolution.current=key;
    // A successful background poll must never erase a rejected player action.
-  }catch(e){setError(e instanceof Error?e.message:"No se pudo cargar el combate.");}
+  }catch(e){
+   // An obsolete poll must not replace newer action feedback with a late
+   // network error. The active request still reports real failures.
+   if(sequence===snapshotSequence.current)
+    setError(e instanceof Error?e.message:"No se pudo cargar el combate.");
+  }
  },[id,temporal]);
  const onConstructionMaterialsChange=useCallback((owner:Side,materials:string[])=>{
   setConstructionMaterials(previous=>({...previous,[owner]:materials}));

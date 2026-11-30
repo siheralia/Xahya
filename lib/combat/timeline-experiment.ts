@@ -63,6 +63,20 @@ export function parseExperimentalV2Command(raw:unknown):TimelineCombatCommand{
        !["TOWARD","AWAY"].includes(String(raw.dodgeDirection)))
      return wrong();
    return raw as TimelineCombatCommand;
+ case "BOOST_KARMA":{
+   if(!keys(raw,["kind","requestId","allocation"])||
+      typeof raw.requestId!=="string"||
+      !/^[a-zA-Z0-9:_-]{12,100}$/.test(raw.requestId)||
+      !object(raw.allocation)||
+      Object.keys(raw.allocation).length<1||
+      Object.keys(raw.allocation).length>30||
+      Object.entries(raw.allocation).some(([key,value])=>
+        !/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(key)||
+        !Number.isSafeInteger(value)||Number(value)<1||
+        Number(value)>1000))
+     return wrong();
+   return raw as TimelineCombatCommand;
+ }
  case "USE_ITEM":{
    if(!keys(raw,["kind","itemId","characterItemId","requestId"])||
       !Number.isSafeInteger(raw.itemId)||Number(raw.itemId)<1||

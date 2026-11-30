@@ -292,3 +292,36 @@ test("a manual action cannot borrow a second autonomous pet slot at its completi
  assert.ok(out.combat.summons[0].autoSpentAp<=1,
    "one manual order cannot grant a free simultaneous automatic action");
 });
+
+test("V1 targeted mirror contact in the clock uses official object damage without fighter HP loss",async()=>{
+ const c=state();
+ c.actors.PLAYER.equippedWeapon={
+   name:"Maza",attackType:"BLUNT",mode:"MELEE",
+   effectiveRangeMeters:3,maximumRangeMeters:3,durability:100,
+   materialPhysicalResistance:100,itemId:451,characterItemId:1451,
+ };
+ c.actors.PLAYER.weaponIntegrity=100;
+ c.constructions=[{
+   id:"mirror-direct",owner:"NPC",sourceSkillId:5,material:"MIRROR",
+   form:"MIRROR",label:"Espejo tangible",center:{x:.5,y:.5},
+   createdRound:1,fieldPosition:{x:1.2,y:0},positionMeters:1.2,
+   tangible:true,durability:100,hitCount:0,
+   mirror:{rayMultiplier:1,reflectionMultiplier:1,rangeMeters:5,
+     attackType:"PIERCE"},
+ }];
+ const starting=structuredClone(c);
+ let t=declareTimelineCommand(newTimelineDeclarationSession(c),c,"PLAYER",{
+  kind:"ATTACK",attackType:"BLUNT",attackSource:"MAIN_HAND",
+  targetConstructionId:"mirror-direct",
+  trajectory:[{x:.1,y:.9},{x:.5,y:.5}],
+ },"v1-targeted-mirror-01");
+ t=wait(t,c,"NPC","wait-target-mirror-1");
+ const out=await resolveBasicTimelineWindow(c,t,dice);
+ assert.ok(out);
+ assert.equal(out.combat.tick,10);
+ assert.equal(out.combat.constructions[0].durability,75);
+ assert.equal(out.combat.actors.PLAYER.equippedWeapon.durability,96);
+ assert.equal(out.combat.actors.PLAYER.hp,starting.actors.PLAYER.hp);
+ assert.equal(out.combat.actors.NPC.hp,starting.actors.NPC.hp);
+ assert.deepEqual(c,starting);
+});

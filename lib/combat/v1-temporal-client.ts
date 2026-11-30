@@ -69,8 +69,12 @@ export function v1IntentToTimeline(
      return {kind:"GUARD",weaponSlot:d.weaponSlot};
    }
    if(d.defense==="NONE")return {kind:"WAIT"};
-   if(d.defense==="CONSTRUCTION")
-     throw new Error("La construcción defensiva todavía no tiene una declaración temporal compatible.");
+   if(d.defense==="CONSTRUCTION"){
+     if(!d.constructionId)
+       throw new Error("Selecciona tu bloque defensivo antes de preparar la postura.");
+     return {kind:"PREPARE_REACTION",defense:"CONSTRUCTION",
+       constructionId:d.constructionId};
+   }
    if(d.planarMove!==undefined)
      throw new Error("El movimiento de defensa debe reservarse como esquiva temporal; no se puede añadir gratis.");
    if(d.defense==="DODGE"){

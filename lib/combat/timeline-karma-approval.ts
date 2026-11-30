@@ -16,7 +16,7 @@ export type ApprovedTemporalKarma={
 };
 export async function approveTemporalKarma(
  characterId:number,requestId:string,rawAllocation:Record<string,number>,
- tx:unknown,
+ tx:unknown,prior:Record<string,number>={},
 ):Promise<ApprovedTemporalKarma>{
  if(!Number.isSafeInteger(characterId)||characterId<1||
    !/^[a-zA-Z0-9:_-]{12,100}$/.test(requestId))
@@ -30,6 +30,11 @@ export async function approveTemporalKarma(
  const calculated=await getEffectiveCombatCharacterStats(characterId,tx as never);
  if(!calculated)throw new Error("No hay estadísticas para aumentar.");
  const beforeBase={...calculated.effectiveStats};
+ for(const [key,value] of Object.entries(prior)){
+   if(!allowed.has(key)||!Number.isSafeInteger(value)||value<0)
+     throw new Error("Historial de karma inválido.");
+   beforeBase[key]=(beforeBase[key]??0)+value;
+ }
  const afterBase={...beforeBase};
  for(const [key,value] of Object.entries(allocation))
    afterBase[key]=(afterBase[key]??0)+value;

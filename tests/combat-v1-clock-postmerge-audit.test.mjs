@@ -86,3 +86,25 @@ test("unsupported V1 command kinds are never silently converted to fake effects"
   trajectory:[{x:0,y:0},{x:1,y:1}],targetSummonId:"pet"}),
  /Orden no disponible/);
 });
+
+
+test("V1 skill catalog stays visible, but only authenticated clock skills can be executed",()=>{
+ const snapshot=newCombatState(fighter("A",0),fighter("B",.5));
+ const response={mode:"EXPERIMENTAL_V2",viewerSide:"PLAYER",state:snapshot,
+  timeline:{tick:0,round:1,waitingFor:["PLAYER"],
+   pa:{PLAYER:{used:0,limit:3},NPC:{used:0,limit:3}},running:[]}};
+ const got=projectTimelineToV1({...response,
+  skills:[{id:7,name:"Golpe del juicio"},{id:9,name:"Pasiva de apoyo"}]});
+ assert.deepEqual(got.supportedSkillIds,[7,9]);
+ const post=projectTimelineToV1(response);
+ assert.equal(post.supportedSkillIds,undefined,
+  "a POST has no skill roster; the V1 client retains the previously authenticated GET catalog");
+ const loadout=source("app/combat/[id]/CombatSkillLoadout.tsx");
+ assert.match(loadout,/const unsupportedInTimeline=temporal&&temporalSupportedSkillIds\?\.includes\(skill\.id\)!==true/);
+ assert.match(loadout,/const blocked=unsupportedInTimeline\|\|/);
+ assert.match(loadout,/Pendiente de integración al reloj/);
+ assert.match(loadout,/disabled=\{unsupportedInTimeline\}/);
+ const page=source("app/combat/[id]/CombatEncounter.tsx");
+ assert.match(page,/supportedSkillIds:nextView\.supportedSkillIds\?\?v\?\.supportedSkillIds/);
+ assert.match(page,/temporalSupportedSkillIds=\{view\?\.supportedSkillIds\}/);
+});

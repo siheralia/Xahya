@@ -1074,7 +1074,8 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
          El objetivo sigue fuera de alcance tras avanzar; utiliza «Solo mover» para acercarte.
         </p>}
         {!canCombineAttack&&<p role="status" className="text-[11px] text-amber-200">
-         {actor&&remainingAp(actor)<2?"Faltan PA para combinar.":"Has agotado los 100 ticks de este turno."}
+         {temporal?"La combinación requiere 2 PA en el reloj compartido.":actor&&remainingAp(actor)<2?
+   "Faltan PA para combinar.":"Has agotado los 100 ticks de este turno."}
         </p>}
         <div className="flex flex-wrap gap-1">
          <button type="button" onClick={()=>setAttackOptionsOpen(true)}
@@ -1251,7 +1252,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
     {defending&&hasAccess&&<div ref={reactionSectionRef} className="mt-4 scroll-mt-24 space-y-3">
      <h2 className="font-bold text-lg">Elige tu respuesta</h2>
      {!hasReactionBudget&&<p role="status" className="rounded-lg border border-amber-400/50 bg-amber-400/10 p-3 text-sm text-amber-200">
-      No puedes esquivar ni defenderte activamente: {actor&&remainingAp(actor)<=0?"agotaste tus puntos de acción":"agotaste los 100 ticks de este turno"}. Puedes recibir el impacto sin gastar otra acción.
+      No puedes esquivar ni defenderte activamente: {temporal?"te faltan puntos de acción":actor&&remainingAp(actor)<=0?"agotaste tus puntos de acción":"agotaste los 100 ticks de este turno"}. Puedes recibir el impacto sin gastar otra acción.
      </p>}
      <div className="grid grid-cols-4 gap-2 sm:grid-cols-8" role="group" aria-label="Opciones de defensa">
       {options.filter(opt=>!hasReactionBudget?opt.value==="NONE":pending.usesMagic
@@ -1519,10 +1520,11 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
         </p>}
         {missingMoveTrace&&<p role="status" className="mb-2 text-xs text-cyan-200">Dibuja primero el desplazamiento en el plano izquierdo o selecciona «Solo mover».</p>}
         {preparedMovement&&!canCombineAttack&&<p role="status" className="mb-2 text-xs text-amber-300">
-         {actor&&remainingAp(actor)<2
-          ?"Necesitas 2 PA para combinar movimiento y ataque; tienes "+remainingAp(actor)+"."
+         {actor&&(temporal?remainingClockPa:remainingAp(actor))<2
+          ?"Necesitas 2 PA para combinar movimiento y ataque; tienes "+
+           (temporal?remainingClockPa:remainingAp(actor))+"."
           :actor
-           ?"Ya agotaste los 100 ticks de este turno."
+           ?temporal?"Espera al siguiente intervalo con PA disponibles.":"Ya agotaste los 100 ticks de este turno."
            :"No hay recursos disponibles para esta combinación."}
         </p>}
         {attackMode==="MAGIC_AREA"&&!areaCenter&&<p role="status" className="mb-2 text-xs text-violet-300">Marca el centro de la magia en el plano vertical para poder lanzarla.</p>}

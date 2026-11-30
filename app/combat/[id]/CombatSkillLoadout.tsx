@@ -21,7 +21,7 @@ const actionNames:Record<string,string>={
 };
 
 export default function CombatSkillLoadout({
- encounterId,side,authorized,canUseSkill,canUseAttackSkill,busy,round,mana,cooldowns,chargeState,onCast,onPrepareArea,preparedAreaSkillId,aimMode,magicAimReady,constructionAimReady,onConstructionMaterialsChange,onConstructionSkillsChange,categoryFilter,distanceMeters,constructionDistanceMeters,temporal=false,
+ encounterId,side,authorized,canUseSkill,canUseAttackSkill,busy,round,mana,cooldowns,chargeState,onCast,onPrepareArea,preparedAreaSkillId,aimMode,magicAimReady,constructionAimReady,onConstructionMaterialsChange,onConstructionSkillsChange,categoryFilter,distanceMeters,constructionDistanceMeters,temporal=false,temporalSupportedSkillIds,
 }:{encounterId:string;side:Side;authorized:boolean;
  canUseSkill:boolean;canUseAttackSkill:boolean;busy:boolean;round:number;mana:number|null;cooldowns:Record<string,number>;
  chargeState?:CombatState|null;
@@ -30,20 +30,23 @@ export default function CombatSkillLoadout({
  aimMode:"PHYSICAL"|"MAGIC_AREA";magicAimReady:boolean;constructionAimReady:boolean;
  onConstructionMaterialsChange:(side:Side,materials:string[])=>void;
  onConstructionSkillsChange?:(side:Side,skills:CombatSkillPreview[])=>void;
- categoryFilter?:string|null;distanceMeters?:number;constructionDistanceMeters?:number;temporal?:boolean}) {
+ categoryFilter?:string|null;distanceMeters?:number;constructionDistanceMeters?:number;temporal?:boolean;temporalSupportedSkillIds?:readonly number[]}) {
  const [skills,setSkills]=useState<Record<Side,CombatSkillPreview[]>>({PLAYER:[],NPC:[]});
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState("");
  const [chargeChoices,setChargeChoices]=useState<Record<number,number>>({});
  useEffect(()=>{
   onConstructionMaterialsChange(side,authorized
-   ?availableConstructionMaterials(skills[side]??[]):[]);
- },[side,skills,authorized,onConstructionMaterialsChange]);
+   ?availableConstructionMaterials((skills[side]??[]).filter(skill=>
+     !temporal||temporalSupportedSkillIds?.includes(skill.id)===true)):[]);
+ },[side,skills,authorized,temporal,temporalSupportedSkillIds,onConstructionMaterialsChange]);
  useEffect(()=>{
   onConstructionSkillsChange?.(side,authorized
-   ?(skills[side]??[]).filter(skill=>skill.skillKind==="CONSTRUCTION"&&skill.executable&&skill.requirementsSatisfied)
+   ?(skills[side]??[]).filter(skill=>skill.skillKind==="CONSTRUCTION"&&
+     skill.executable&&skill.requirementsSatisfied&&
+     (!temporal||temporalSupportedSkillIds?.includes(skill.id)===true))
    :[]);
- },[side,skills,authorized,onConstructionSkillsChange]);
+ },[side,skills,authorized,temporal,temporalSupportedSkillIds,onConstructionSkillsChange]);
  useEffect(()=>{
   if(!authorized)return;
   let live=true;
@@ -75,6 +78,8 @@ export default function CombatSkillLoadout({
      {skill.active&&<span className="ml-2 text-xs text-cyan-300">Activa</span>}
      {!skill.requirementsSatisfied&&<span className="ml-2 text-xs text-amber-300">Requisitos no cumplidos</span>}
      {!skill.executable&&<span className="ml-2 text-xs font-medium text-amber-300">No ejecutable</span>}
+     {temporal&&temporalSupportedSkillIds?.includes(skill.id)!==true&&
+      <span className="ml-2 text-xs font-medium text-amber-300">Pendiente de integración al reloj</span>}
      {skill.executable&&(cooldowns[String(skill.id)]===-1||(cooldowns[String(skill.id)]??0)>round)&&<span className="ml-2 text-xs text-amber-300">En recuperación</span>}
     </summary>
     <div className="mt-3 space-y-2 text-sm text-zinc-300">
@@ -123,12 +128,18 @@ export default function CombatSkillLoadout({
        // Construction (including magic mirrors), summons and support skills
        // spend their own action without consuming a prepared movement trace.
        const invalidAttackMovement=skill.skillKind==="OFFENSE"&&!canUseAttackSkill;
-       const blocked=!skill.requirementsSatisfied||!canUseSkill||invalidAttackMovement||busy||onCooldown||missingCharges||missingFusion||
+       const unsupportedInTimeline=temporal&&temporalSupportedSkillIds?.includes(skill.id)!==true;
+       const blocked=unsupportedInTimeline||!skill.requirementsSatisfied||!canUseSkill||invalidAttackMovement||busy||onCooldown||missingCharges||missingFusion||
          mana===null||mana<skill.manaCost||missingAim||outOfRange;
-       const blockers=combatSkillBlockers(skill,{
-        busy,canUseSkill,invalidAttackMovement,round,nextRound,mana,
-        missingAim,outOfRange,missingCharges,missingFusion,
-       });
+       const blockers=[
+        ...(unsupportedInTimeline
+          ?["El reloj compartido todavía no tiene un resolutor autorizado para esta habilidad."]
+          :[]),
+        ...combatSkillBlockers(skill,{
+          busy,canUseSkill,invalidAttackMovement,round,nextRound,mana,
+          missingAim,outOfRange,missingCharges,missingFusion,
+        }),
+       ];
        const blockersId=`combat-skill-blockers-${encounterId}-${side}-${skill.id}`;
        return <div className="space-y-2">
         {skill.modularHostileStatus&&<p className="rounded-lg border border-amber-600/40 bg-amber-950/20 p-3 text-xs text-amber-200">
@@ -201,8 +212,9 @@ export default function CombatSkillLoadout({
         {skill.skillKind==="OFFENSE"&&!skill.usesMagic&&skill.attackType==="BLUNT"&&skill.attackArea?.shape!=="SELF_FIELD"&&
          <p className="text-xs text-cyan-300">Si esta técnica se ejecuta con una patada, selecciona «Pierna / patada» en el lienzo de trayectoria antes de lanzarla. Su alcance y maná provienen de la habilidad aprobada.</p>}
         {skill.skillKind==="OFFENSE"&&(["CIRCLE","STRIP","CONE","SWEEP"].includes(String(skill.attackArea?.shape)))&&<button type="button"
+          disabled={unsupportedInTimeline}
           onClick={()=>onPrepareArea(skill)}
-          className="rounded-lg border border-violet-400 px-4 py-2 text-sm text-violet-200">
+          className="rounded-lg border border-violet-400 px-4 py-2 text-sm text-violet-200 disabled:opacity-40">
           {skill.attackArea?.shape==="STRIP"?`Preparar franja de ${skill.attackArea.lengthMeters} × ${skill.attackArea.widthMeters} m`
             :skill.attackArea?.shape==="CONE"?`Preparar cono de ${skill.attackArea.radiusMeters} m y ${skill.attackArea.openingDegrees}°`
             :skill.attackArea?.shape==="SWEEP"?`Preparar barrido en arco de ${skill.attackArea.innerRadiusMeters} a ${skill.attackArea.outerRadiusMeters} m`

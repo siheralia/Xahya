@@ -4,7 +4,7 @@
  * Formula, geometry, reflection and wear are run by the SAME V1 executor.
  */
 import {
- applyCombatCommand,defaultAttackSource,effectiveWeaponReachMeters,
+ applyCombatCommand,defaultAttackSource,effectiveWeaponReachMeters,weaponForSource,
  type CombatCommand,type CombatState,type Side,
 } from "./turn-engine.ts";
 import {fieldPosition} from "./field-plane.ts";
@@ -30,10 +30,17 @@ export function simulateV1TimelineTargetedBasicAttack(
     Boolean(attack.targetSummonId)===Boolean(attack.targetConstructionId)||
     attack.rangedPhysical||attack.throwWeapon||
     event.paidAp!==(attack.planarMove?2:1)||
-    event.durationTicks!==reservedTimelineTurnTicks(combat.actors[event.owner],
-      event,attack.usesMagic?undefined:attack.attackType))
+    event.projectileFlightTicks!==undefined)
    throw new Error("El impacto a criatura u objeto no es una acción V1 temporal válida.");
  const owner=event.owner,enemy=opposite(owner),actor=combat.actors[owner];
+ const source=attack.attackSource??defaultAttackSource(actor);
+ const selected=weaponForSource(actor,source);
+ const strikeTicks=reservedTimelineTurnTicks(actor,event,
+   attack.usesMagic?undefined:selected?attack.attackType:undefined);
+ const expected=attack.planarMove?
+   Math.max(reservedTimelineTurnTicks(actor,event),strikeTicks):strikeTicks;
+ if(event.durationTicks!==expected)
+   throw new Error("La duración del golpe secundario no corresponde al arma V1.");
  const summon=attack.targetSummonId
    ?combat.summons?.find(s=>s.id===attack.targetSummonId&&
      s.owner===enemy&&s.integrity>0):undefined;
@@ -41,7 +48,8 @@ export function simulateV1TimelineTargetedBasicAttack(
    ?combat.constructions?.find(c=>c.id===attack.targetConstructionId&&
      c.owner===enemy&&c.form==="MIRROR"&&c.mirror&&
      (c.durability??0)>0):undefined;
- const target=summon?.fieldPosition??mirror?.fieldPosition;
+ const target=summon?.fieldPosition??
+   (mirror?mirror.fieldPosition??fieldPosition(combat.actors[enemy]):undefined);
  // A target destroyed by an earlier event, or one that moved beyond
  // the originally legal range, is a true miss at IMPACT, not a refund or
  // a combat-stalling range error.
@@ -49,7 +57,6 @@ export function simulateV1TimelineTargetedBasicAttack(
    kind:"RESOLVE",tick:event.endsAtTick,by:owner,against:enemy,
    contact:false,damage:0,summary:"El objetivo secundario desapareció antes del impacto.",
  }]};
- const source=attack.attackSource??defaultAttackSource(actor);
  const reach=attack.usesMagic?4:
    effectiveWeaponReachMeters(actor,false,source);
  const to=Math.hypot(fieldPosition(actor).x-target.x,

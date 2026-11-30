@@ -21,6 +21,9 @@ export type V1TemporalView={
  state:CombatState;permissions:Record<Side,boolean>;
  canMove:Record<Side,boolean>;
  timeline:SharedClockDisplay;
+ /** Approved timeline skill IDs returned by authenticated GET only.
+  * Undefined on POST: preserve the last known catalog in the view. */
+ supportedSkillIds?:number[];
  karma?:Partial<Record<Side,number>>;
  boostStats?:Array<{key:string;label:string}>;
 };
@@ -40,7 +43,10 @@ export function projectTimelineToV1(
      !!pa&&pa.used<pa.limit&&response.timeline.waitingFor.includes(side);
  }
  return {state:response.state,permissions,canMove,
-   timeline:response.timeline};
+   timeline:response.timeline,
+   ...(Array.isArray(response.skills)
+     ?{supportedSkillIds:response.skills.map(skill=>skill.id)
+       .filter(id=>Number.isSafeInteger(id)&&id>0)}:{})};
 }
 export type V1ClientIntent=CombatCommand|{kind:"ADVANCE";requestId?:string};
 export type TimelineSubmittedIntent=Record<string,unknown>;

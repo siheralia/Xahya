@@ -177,13 +177,15 @@ test("V2 laboratory accepts only a narrow action command vocabulary",()=>{
  assert.deepEqual(parseExperimentalV2Command({kind:"WAIT"}),{kind:"WAIT"});
  assert.deepEqual(parseExperimentalV2Command({kind:"MOVE",direction:"TOWARD",meters:.5}),
    {kind:"MOVE",direction:"TOWARD",meters:.5});
+ assert.equal(parseExperimentalV2Command({...hit,targetSummonId:"foo"}).targetSummonId,"foo");
  for(const input of [
    {kind:"CAST_SKILL",skillId:88},
    {...hit,cost:0},
    {...hit,ticks:1},
    {kind:"MOVE",direction:"VECTOR",meters:10},
    {kind:"GUARD",weaponSlot:"FAKE"},
-   {kind:"ATTACK",attackType:"PIERCE",targetSummonId:"foo"},
+   {kind:"ATTACK",attackType:"PIERCE",targetSummonId:"foo",targetConstructionId:"mirror"},
+   {...hit,targetSummonId:"foo",rangedPhysical:true},
    {kind:"ATTACK",attackType:"BLUNT",trajectory:[{x:999,y:0}]},
    {...hit,planarMove:{x:3,y:0},movementOrder:"BEFORE"},
    {...hit,planarMove:{x:.5,y:0}},

@@ -30,7 +30,7 @@ import {
   type CombatCommand, type CombatState, type DefenseChoice, type PhysicalAttackSource, type Point, type Side,
 } from "@/lib/combat/turn-engine";
 
-type View = {state:CombatState;timeline?:SharedClockDisplay;karma?:Partial<Record<Side,number>>;
+type View = {state:CombatState;timeline?:SharedClockDisplay;supportedSkillIds?:number[];karma?:Partial<Record<Side,number>>;
  boostStats?:Array<{key:string;label:string}>;permissions:{PLAYER:boolean;NPC:boolean};
  canMove:{PLAYER:boolean;NPC:boolean}};
 const options: Array<{value:DefenseChoice,label:string,description:string}> = [
@@ -316,7 +316,9 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
    if(!r.ok)throw new Error(data.error??"Acción rechazada");
    snapshotEtag.current=null;
    const nextView:View|null=temporal?projectTimelineToV1(data):null;
-   setView(v=>nextView??(v?{...v,state:data.state}:v));
+   setView(v=>nextView?{...nextView,
+     supportedSkillIds:nextView.supportedSkillIds??v?.supportedSkillIds}:
+     (v?{...v,state:data.state}:v));
    // Basic actions also need immediate outcome feedback. Previously only
    // skills, consumables and karma showed a response near the controls.
    if(["MOVE","WAIT","ATTACK","DEFEND","COMMAND_SUMMON"].includes(command.kind)){
@@ -1644,7 +1646,8 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
     mana={state.mana?.[side]?.current??null}
     cooldowns={state.skillCooldowns?.[side]??{}}
     chargeState={state}
-    onCast={(skill,charges)=>castSkill(skill,undefined,undefined,charges)} aimMode={attackMode==="MAGIC_AREA"?"MAGIC_AREA":"PHYSICAL"} magicAimReady={areaCenter!==null} constructionAimReady={canCreateObjects&&constructionCenter!==null} onConstructionMaterialsChange={onConstructionMaterialsChange} onConstructionSkillsChange={onConstructionSkillsChange} categoryFilter={skillCategory} distanceMeters={attackDistance} constructionDistanceMeters={targetDistance} temporal={temporal}/>
+    onCast={(skill,charges)=>castSkill(skill,undefined,undefined,charges)} aimMode={attackMode==="MAGIC_AREA"?"MAGIC_AREA":"PHYSICAL"} magicAimReady={areaCenter!==null} constructionAimReady={canCreateObjects&&constructionCenter!==null} onConstructionMaterialsChange={onConstructionMaterialsChange} onConstructionSkillsChange={onConstructionSkillsChange} categoryFilter={skillCategory} distanceMeters={attackDistance} constructionDistanceMeters={targetDistance} temporal={temporal}
+    temporalSupportedSkillIds={view?.supportedSkillIds}/>
 
    </CombatDialog>
    {temporal&&<CombatDialog open={temporalDefenseOpen} title="Preparar defensa temporal" onClose={()=>setTemporalDefenseOpen(false)}>

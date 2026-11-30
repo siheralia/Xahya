@@ -32,24 +32,24 @@
 | Invocaciones | Se reactivaron `COMMAND_SUMMON ACT/ATTACK`: ejecutan contactos y ataques por V1 a fin de intervalo, proyectan integridad/estados y excluyen la acción autónoma duplicada en el mismo tick. | **Implementado en la rama de auditoría, pendiente de CI** | Probar objetivos móviles y todas las combinaciones de microefectos de criaturas |
 | Karma | `BOOST_KARMA` usa aprobación en servidor con estadísticas derivadas V1, recibe 1 PA y cobra karma real al terminar bajo la misma transacción; preserva reintentos y elimina los boosts al finalizar combate. | **Implementado en la rama de auditoría, pendiente de CI** | Verificar saldos reales y simultaneidad de dos carteras en QA humana |
 | Defensa con construcciones | El modo temporal de `PREPARE_REACTION` no acepta `CONSTRUCTION`. | **Pendiente** | Usar barreras V1 a tiempo de impacto, sin reescribir resistencias |
-| Efectos pasivos/estados | `assertBasicTimelineEligible` sigue filtrando ciertos estados legados y boosts de karma; mantenimiento a fronteras `100n` limitado a los efectos compatibles. | **Pendiente** | Completar ruta V1 de caducidad, microefectos, invocaciones y autorreparación |
+| Efectos pasivos/estados | `assertBasicTimelineEligible` permite ahora boosts de karma y estados ya compatibles, pero aún filtra estados legados y grafos pasivos que no puede resolver de modo temporal seguro. | **Paridad pendiente** | Completar caducidades, micromódulos no autorizados, daños/estados simultáneos y autorreparación V1 |
 | Narrativa/UI | V1 preserva narración, HUD original, música, stats e inventario. Mensajes de acción ahora distinguen reserva temporal de efecto consumado. | Integrado | QA de 0 daño, aviso de evasión, resultados guardados y narrativas completas |
 | Actualización de datos | Polling con ETag; consultas antiguas podían mostrar un error posterior a una respuesta de acción más nueva. | **Corregido en esta rama** | Probar conexión móvil lenta, reintentos y cambio de pestaña |
 | Despliegue | PR #279 fusionada en `main`, **sin despliegue manual realizado en esta auditoría**. | No verificado en producción | Mantener Vercel manual; QA antes del próximo deploy |
 
 ## Cambios implementados en la rama de auditoría
 
-1. Se conserva el aspecto y los controles V1, pero una funcionalidad temporal no implementada **no se presenta como un botón operativo**: ataque/acción manual de invocación, karma nuevo y selector de objetivos secundarios están visibles con su explicación.
+1. Se conserva el aspecto y los controles V1. Las funcionalidades ahora integradas de karma, órdenes manuales de invocaciones y ataques básicos a objetivos secundarios se habilitan, mientras que los proyectiles/ataques especiales incompatibles siguen protegidos y explicados.
 2. Se habilitan ambas formas de esquiva temporal desde el modal original: **estacionaria de 1 PA** y **móvil de 2 PA**. El botón comprueba PA según la elección antes de enviar.
 3. Los errores de un GET obsoleto no sobrescriben la respuesta de una acción/posterior.
 4. El inventario visual de habilidades V1 sigue mostrando todas sus entradas, pero desactiva lanzamiento, preparación de área y creación cuando la API temporal no autoriza el ID de esa habilidad. Se conserva el catálogo autorizado tras un POST y se recalcula en GET.
 5. Se añadieron ejecutores temporales de V1 para karma, acciones manuales de invocaciones y ataques básicos a criaturas/espejos. La ficha y las fórmulas siguen en V1; el reloj reserva PA y tiempo. La transacción descuenta karma al finalizar, no en el botón.
 6. Los proyectiles dirigidos y habilidades con objetivos secundarios siguen separados: necesitan resolver su vuelo, intercepción, reflejo y efectos según el mismo tiempo.
-5. Nuevas pruebas de regresión para coste real de defensa, no filtración de permisos, habilidades autorizadas y límites explícitos del transporte temporal.
+7. Nuevas pruebas de regresión para coste real de defensa, no filtración de permisos, habilidades autorizadas, karma idempotente, contactos manuales de criaturas, impactos sobre criaturas/espejos y límites explícitos del transporte temporal.
 
 ## Bloqueantes para declaración «V1 completamente recuperada»
 
-**P0 — Paridad de mecánicas:** resolver en la cola temporal, usando los ejecutores V1, todas las variantes aún rechazadas: karma, `COMMAND_SUMMON ACT/ATTACK`, ataques a invocaciones/construcciones, defensa por objeto y estados/pasivas de V1. Las validaciones actuales rechazan en vez de inventar un efecto; no eliminarlas solo para que una orden «pase».
+**P0 — Paridad de mecánicas:** se implementaron karma, `COMMAND_SUMMON ACT/ATTACK` y los golpes básicos contra invocaciones/espejos. **Siguen pendientes** las variantes de habilidades con objetivos secundarios, disparos físicos dirigidos con vuelo, defensa reactiva por construcción y grafos/estados pasivos de V1 sin resolutor temporal. Estas variantes permanecen rechazadas hasta poder ejecutarlas con seguridad, sin suplantar fórmulas de V1.
 
 **P1 — Causalidad del tiempo:** demostrar con pruebas de frontera que una acción que empezó legalmente no causa error porque otro personaje se movió antes del impacto; los golpes pueden fallar, las guardias pueden romperse, las esquivas se detienen ante obstáculos y los recursos no se descuentan dos veces.
 

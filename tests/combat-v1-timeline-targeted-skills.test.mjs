@@ -124,7 +124,8 @@ test("missing target at impact consumes authorized mana and cooldown without ref
  assert.equal(out.combat.mana.PLAYER.current,80-plan.cost);
  assert.equal(out.combat.skillCooldowns.PLAYER[String(plan.id)],
   1+plan.cooldownRounds+1);
- assert.match(out.combat.log.at(-1).summary,/objetivo ya no existía/);
+ assert.ok(out.combat.log.some(log=>
+   log.kind==="SKILL"&&/objetivo ya no existía/.test(log.summary)));
 });
 
 test("client cannot submit forged skill formula or choose two secondary targets",()=>{

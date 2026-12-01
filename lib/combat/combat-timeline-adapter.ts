@@ -250,6 +250,28 @@ export function compileCombatTimelineIntent(
       throw new Error("La habilidad no tiene una aprobación de combate válida.");
     if(plan.category==="OFFENSE"){
       if(!plan.attackType)throw new Error("Habilidad de ataque sin tipo.");
+      if(command.targetSummonId||command.targetConstructionId){
+        const enemy=by==="PLAYER"?"NPC":"PLAYER";
+        const summoned=command.targetSummonId?snapshot.summons?.find(c=>
+          c.id===command.targetSummonId&&c.owner===enemy&&c.integrity>0):undefined;
+        const mirror=command.targetConstructionId?snapshot.constructions?.find(c=>
+          c.id===command.targetConstructionId&&c.owner===enemy&&
+          c.form==="MIRROR"&&c.mirror&&(c.durability??0)>0):undefined;
+        if(Boolean(command.targetSummonId)===Boolean(command.targetConstructionId)||
+          command.targetSummonId&&!summoned||
+          command.targetConstructionId&&!mirror||
+          plan.approvedHostileStatus||plan.approvedHybridContact||
+          plan.attackArea?.shape==="SELF_FIELD")
+          throw new Error("El objetivo secundario no corresponde a una habilidad V1 aprobada.");
+        const position=summoned?.fieldPosition??
+          (mirror?mirror.fieldPosition??fieldPosition(snapshot.actors[enemy]):undefined);
+        if(!position)throw new Error("El objetivo dejó de estar disponible.");
+        const origin=fieldPosition(actor);
+        const before=command.planarMove&&command.movementOrder==="BEFORE"?
+          {x:origin.x+command.planarMove.x,y:origin.y+command.planarMove.y}:origin;
+        if(Math.hypot(before.x-position.x,before.y-position.y)>plan.rangeMeters+1e-8)
+          throw new Error("La habilidad no alcanza el objetivo secundario elegido.");
+      }
       const from=plan.attackArea?.shape==="SELF_FIELD"?"KICK":command.attackSource;
       const attackTicks=strikeDuration(actor,{attackType:plan.attackType,
         usesMagic:plan.usesMagic,attackSource:from,planSkillRange:plan.rangeMeters});

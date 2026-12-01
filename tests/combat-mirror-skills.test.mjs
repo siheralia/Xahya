@@ -104,7 +104,10 @@ test("mirror casting UI is not blocked by an unrelated movement-attack plan",()=
  assert.match(encounter,/canUseSkill=\{ready\}/,
   "the general skill gate must depend on real initiative, not attack movement");
  assert.match(encounter,/canUseAttackSkill=\{ready&&!missingMoveTrace/);
- assert.match(loadout,/invalidAttackMovement=skill\.skillKind==="OFFENSE"&&!canUseAttackSkill/);
+ assert.match(loadout,/invalidAttackMovement=skill\.skillKind==="OFFENSE"&&/);
+ assert.match(loadout,/!canUseAttackSkill/);
+ assert.match(loadout,/temporalTargetableSkillIds\?\.includes\(skill\.id\)/,
+   "only directed OFFENSE skills with a server-approved target route may be selected");
  assert.match(loadout,/!canUseSkill\|\|invalidAttackMovement\|\|busy/);
  assert.match(encounter,/No es un ataque entrante/,
   "a pending defense against the player's mirror must not claim the player is being attacked");

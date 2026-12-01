@@ -26,6 +26,7 @@ import {simulateApprovedTimelineFusion} from "./timeline-fusion-world.ts";
 import {simulateApprovedTimelineChargeBuff} from "./timeline-charge-buffs.ts";
 import {assertApprovedV2Passives} from "./timeline-approved-passives.ts";
 import {simulateApprovedTimelineOffense} from "./timeline-offensive-skill.ts";
+import {simulateV1TimelineTargetedSkill} from "./timeline-targeted-skill.ts";
 import {simulateV1TimelineTargetedBasicAttack} from "./timeline-targeted-basic.ts";
 import {simulateBasicTimelineConsumable} from "./timeline-consumables.ts";
 import {simulateApprovedTimelineConstruction}
@@ -337,6 +338,10 @@ export async function resolveBasicTimelineWindow(
            command,plan,strike,defense,reaction.posture);
          return collect(effect,reaction);
        }
+       if(plan.category==="OFFENSE"&&
+         (command.targetSummonId||command.targetConstructionId))
+         return simulateV1TimelineTargetedSkill(state,batch.state,event,
+           command,plan,makeDice());
        if(plan.category==="OFFENSE"){
          const strike=makeDice(),defense=makeDice();
          const reaction=defend(event,batch.state,{

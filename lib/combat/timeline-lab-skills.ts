@@ -14,7 +14,7 @@ export type LabSkillSummary={
  id:number;name:string;cost:number;
  category:"OFFENSE"|"SUPPORT"|"SUMMON"|"CONSTRUCTION"|"FUSION"|"CHARGE_BUFF";usesMagic:boolean;
  chargePool?:string;minCharges?:number;maxCharges?:number;
- requiresPath:boolean;needsCenter:boolean;
+ requiresPath:boolean;needsCenter:boolean;canTargetSecondary?:boolean;
 };
 const eligible=(plan:CombatSkillPlan)=>
  plan.category==="OFFENSE"||
@@ -88,6 +88,9 @@ export async function listApprovedLabSkills(
    id:plan.id,name:plan.name,cost:plan.cost,
    category:plan.category as LabSkillSummary["category"],
    usesMagic:plan.usesMagic===true,
+   canTargetSecondary:plan.category==="OFFENSE"&&
+     !plan.approvedHostileStatus&&!plan.approvedHybridContact&&
+     plan.attackArea?.shape!=="SELF_FIELD",
    ...(plan.category==="CHARGE_BUFF"&&plan.chargeBuff?{
      chargePool:plan.chargeBuff.accumulator,
      minCharges:plan.chargeBuff.minCharges,

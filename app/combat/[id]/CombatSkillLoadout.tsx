@@ -21,7 +21,7 @@ const actionNames:Record<string,string>={
 };
 
 export default function CombatSkillLoadout({
- encounterId,side,authorized,canUseSkill,canUseAttackSkill,busy,round,mana,cooldowns,chargeState,onCast,onPrepareArea,preparedAreaSkillId,aimMode,magicAimReady,constructionAimReady,onConstructionMaterialsChange,onConstructionSkillsChange,categoryFilter,distanceMeters,constructionDistanceMeters,temporal=false,temporalSupportedSkillIds,
+ encounterId,side,authorized,canUseSkill,canUseAttackSkill,busy,round,mana,cooldowns,chargeState,onCast,onPrepareArea,preparedAreaSkillId,aimMode,magicAimReady,constructionAimReady,onConstructionMaterialsChange,onConstructionSkillsChange,categoryFilter,distanceMeters,constructionDistanceMeters,temporal=false,temporalSupportedSkillIds,secondaryTargetSelected=false,temporalTargetableSkillIds,
 }:{encounterId:string;side:Side;authorized:boolean;
  canUseSkill:boolean;canUseAttackSkill:boolean;busy:boolean;round:number;mana:number|null;cooldowns:Record<string,number>;
  chargeState?:CombatState|null;
@@ -30,7 +30,8 @@ export default function CombatSkillLoadout({
  aimMode:"PHYSICAL"|"MAGIC_AREA";magicAimReady:boolean;constructionAimReady:boolean;
  onConstructionMaterialsChange:(side:Side,materials:string[])=>void;
  onConstructionSkillsChange?:(side:Side,skills:CombatSkillPreview[])=>void;
- categoryFilter?:string|null;distanceMeters?:number;constructionDistanceMeters?:number;temporal?:boolean;temporalSupportedSkillIds?:readonly number[]}) {
+ categoryFilter?:string|null;distanceMeters?:number;constructionDistanceMeters?:number;temporal?:boolean;temporalSupportedSkillIds?:readonly number[];
+ secondaryTargetSelected?:boolean;temporalTargetableSkillIds?:readonly number[]}) {
  const [skills,setSkills]=useState<Record<Side,CombatSkillPreview[]>>({PLAYER:[],NPC:[]});
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState("");
@@ -127,7 +128,10 @@ export default function CombatSkillLoadout({
        // Only OFFENSE skills inherit the movement+attack trace/PA checks.
        // Construction (including magic mirrors), summons and support skills
        // spend their own action without consuming a prepared movement trace.
-       const invalidAttackMovement=skill.skillKind==="OFFENSE"&&!canUseAttackSkill;
+       const invalidAttackMovement=skill.skillKind==="OFFENSE"&&
+         (!canUseAttackSkill||
+           (temporal&&secondaryTargetSelected&&
+             temporalTargetableSkillIds?.includes(skill.id)!==true));
        const unsupportedInTimeline=temporal&&temporalSupportedSkillIds?.includes(skill.id)!==true;
        const blocked=unsupportedInTimeline||!skill.requirementsSatisfied||!canUseSkill||invalidAttackMovement||busy||onCooldown||missingCharges||missingFusion||
          mana===null||mana<skill.manaCost||missingAim||outOfRange;
@@ -135,6 +139,9 @@ export default function CombatSkillLoadout({
         ...(unsupportedInTimeline
           ?["El reloj compartido todavía no tiene un resolutor autorizado para esta habilidad."]
           :[]),
+        ...(temporal&&secondaryTargetSelected&&skill.skillKind==="OFFENSE"&&
+           temporalTargetableSkillIds?.includes(skill.id)!==true
+           ?["La habilidad no admite este objetivo secundario en el reloj."]:[]),
         ...combatSkillBlockers(skill,{
           busy,canUseSkill,invalidAttackMovement,round,nextRound,mana,
           missingAim,outOfRange,missingCharges,missingFusion,

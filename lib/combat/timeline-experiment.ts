@@ -139,8 +139,18 @@ export function parseExperimentalV2Command(raw:unknown):TimelineCombatCommand{
      "movementOrder","constructionFieldPoint","constructionForm",
      "constructionHeightMeters","constructionFootprintRadiusMeters",
      "constructionSolidHeightMeters","constructionLabel",
-     "chargesToSpend"])||
+     "chargesToSpend","targetSummonId","targetConstructionId"])||
      !Number.isSafeInteger(sid)||Number(sid)<1||
+     raw.targetSummonId!==undefined&&
+       (typeof raw.targetSummonId!=="string"||
+        !/^[a-zA-Z0-9_.:-]{1,160}$/.test(raw.targetSummonId))||
+     raw.targetConstructionId!==undefined&&
+       (typeof raw.targetConstructionId!=="string"||
+        !/^[a-zA-Z0-9_.:-]{1,160}$/.test(raw.targetConstructionId))||
+     raw.targetSummonId!==undefined&&raw.targetConstructionId!==undefined||
+     (raw.targetSummonId!==undefined||raw.targetConstructionId!==undefined)&&
+       (raw.constructionForm!==undefined||raw.constructionFieldPoint!==undefined||
+        raw.chargesToSpend!==undefined)||
      raw.chargesToSpend!==undefined&&
        (!Number.isSafeInteger(raw.chargesToSpend)||
         Number(raw.chargesToSpend)<1||Number(raw.chargesToSpend)>6)||

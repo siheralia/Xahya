@@ -30,7 +30,7 @@ import {
   type CombatCommand, type CombatState, type DefenseChoice, type PhysicalAttackSource, type Point, type Side,
 } from "@/lib/combat/turn-engine";
 
-type View = {state:CombatState;timeline?:SharedClockDisplay;karma?:Partial<Record<Side,number>>;
+type View = {state:CombatState;timeline?:SharedClockDisplay;supportedSkillIds?:number[];karma?:Partial<Record<Side,number>>;
  boostStats?:Array<{key:string;label:string}>;permissions:{PLAYER:boolean;NPC:boolean};
  canMove:{PLAYER:boolean;NPC:boolean}};
 const options: Array<{value:DefenseChoice,label:string,description:string}> = [
@@ -187,6 +187,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
  const [drawing,setDrawing]=useState(false);
  const [defense,setDefense]=useState<DefenseChoice>("DODGE");
  const [temporalDefenseOpen,setTemporalDefenseOpen]=useState(false);
+ const [temporalDodgeMoves,setTemporalDodgeMoves]=useState(true);
  const [counterMagic,setCounterMagic]=useState(false);
  const [dodgeDirection,setDodgeDirection]=useState<"AWAY"|"TOWARD"|"WEAPON">("AWAY");
  const [angle,setAngle]=useState(90);
@@ -227,7 +228,12 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
    }
    if(key)lastResolution.current=key;
    // A successful background poll must never erase a rejected player action.
-  }catch(e){setError(e instanceof Error?e.message:"No se pudo cargar el combate.");}
+  }catch(e){
+   // An obsolete poll must not replace newer action feedback with a late
+   // network error. The active request still reports real failures.
+   if(sequence===snapshotSequence.current)
+    setError(e instanceof Error?e.message:"No se pudo cargar el combate.");
+  }
  },[id,temporal]);
  const onConstructionMaterialsChange=useCallback((owner:Side,materials:string[])=>{
   setConstructionMaterials(previous=>({...previous,[owner]:materials}));
@@ -310,7 +316,11 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
    if(!r.ok)throw new Error(data.error??"Acción rechazada");
    snapshotEtag.current=null;
    const nextView:View|null=temporal?projectTimelineToV1(data):null;
-   setView(v=>nextView??(v?{...v,state:data.state}:v));
+   setView(v=>nextView?{...nextView,
+     supportedSkillIds:nextView.supportedSkillIds??v?.supportedSkillIds,
+     karma:nextView.karma??v?.karma,
+     boostStats:nextView.boostStats??v?.boostStats}:
+     (v?{...v,state:data.state}:v));
    // Basic actions also need immediate outcome feedback. Previously only
    // skills, consumables and karma showed a response near the controls.
    if(["MOVE","WAIT","ATTACK","DEFEND","COMMAND_SUMMON"].includes(command.kind)){
@@ -326,7 +336,9 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
     try{window.sessionStorage.removeItem("xahya-pending-combat:"+id+":"+side);}
     catch{ /* Storage may be unavailable. */ }
    }
-   if(command.kind==="BOOST_KARMA"){setKarmaAllocation({});karmaRequestRef.current=null;void load();}
+   if(command.kind==="BOOST_KARMA"){
+    setKarmaAllocation({});karmaRequestRef.current=null;void load();
+   }
    if(command.kind==="DEFEND")setPredictedCenter(null);
    if(command.kind==="ATTACK"||command.kind==="CAST_SKILL"||command.kind==="MOVE"||command.kind==="WAIT")
     setAttackOptionsOpen(false);
@@ -344,7 +356,9 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
     setActionFeedback(temporal&&data.batches===0?"Habilidad programada; espera su resolución.":event?.summary??"Habilidad ejecutada. Revisa el registro de combate.");
     setPanel("none");setFieldMode("MOVE");setConstructionCenter(null);setConstructionFieldPoint(null);setPreparedAreaSkill(null);
    }else if(command.kind==="BOOST_KARMA"){
-    setActionFeedback("Mini boost aplicado: el karma se descontó y los bonos duran este combate.");
+    setActionFeedback(temporal&&data.batches===0
+     ?"Potenciación reservada: el karma se descontará al completar su intervalo."
+     :"Mini boost aplicado: el karma se descontó y los bonos duran este combate.");
     setPanel("none");
    }
    const evt=(data.state as CombatState).log.filter(e=>e.kind==="RESOLVE").at(-1);
@@ -460,8 +474,11 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
  const enemyMirrors=state?.constructions?.filter(c=>c.owner!==side&&c.form==="MIRROR"&&(c.durability??0)>0)??[];
  const enemySummons=state?.summons?.filter(c=>c.owner!==side)??[];
  const alliedSummons=state?.summons?.filter(c=>c.owner===side)??[];
- const selectedAttackTargetId=enemyMirrors.some(c=>c.id===attackTargetId)||
-   enemySummons.some(c=>"SUMMON:"+c.id===attackTargetId)?attackTargetId:"";
+ const secondaryTargetSupported=!temporal||
+   (attackMode!=="RANGED"&&attackMode!=="THROW"&&!preparedAreaSkill);
+ const selectedAttackTargetId=secondaryTargetSupported&&
+   (enemyMirrors.some(c=>c.id===attackTargetId)||
+    enemySummons.some(c=>"SUMMON:"+c.id===attackTargetId))?attackTargetId:"";
  const selectedSummonId=selectedAttackTargetId.startsWith("SUMMON:")?
    selectedAttackTargetId.slice(7):undefined;
  const selectedMirrorId=selectedSummonId?undefined:selectedAttackTargetId||undefined;
@@ -506,7 +523,8 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
  const karmaPoints=Object.values(karmaAllocation).reduce((sum,n)=>sum+(Number.isSafeInteger(n)&&n>0?n:0),0);
  const karmaCost=karmaPoints*2;
  const defenderBlocks=state?.constructions?.filter(c=>c.owner===side&&c.form==="BLOCK"&&
-   (c.durability??0)>0&&Math.hypot(c.center.x-0.5,c.center.y-0.5)<=0.35)??[];
+   (!temporal||c.tangible===true)&&(c.durability??0)>0&&
+   Math.hypot(c.center.x-0.5,c.center.y-0.5)<=0.35)??[];
  const chosenDefenseConstruction=defenderBlocks.some(c=>c.id===defenseConstruction)?defenseConstruction:defenderBlocks[0]?.id;
  const targetWorld=state?
    enemySummons.find(c=>c.id===selectedSummonId)?.fieldPosition??
@@ -1066,7 +1084,8 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
          El objetivo sigue fuera de alcance tras avanzar; utiliza «Solo mover» para acercarte.
         </p>}
         {!canCombineAttack&&<p role="status" className="text-[11px] text-amber-200">
-         {actor&&remainingAp(actor)<2?"Faltan PA para combinar.":"Has agotado los 100 ticks de este turno."}
+         {temporal?"La combinación requiere 2 PA en el reloj compartido.":actor&&remainingAp(actor)<2?
+   "Faltan PA para combinar.":"Has agotado los 100 ticks de este turno."}
         </p>}
         <div className="flex flex-wrap gap-1">
          <button type="button" onClick={()=>setAttackOptionsOpen(true)}
@@ -1214,7 +1233,8 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
          </select>
         </label>}
         <div className="flex flex-wrap gap-2">
-         <button type="button" disabled={!ready} onClick={()=>void submit({kind:"COMMAND_SUMMON",summonId:summon.id,order:"ACT",
+         <button type="button" disabled={!ready}
+          onClick={()=>void submit({kind:"COMMAND_SUMMON",summonId:summon.id,order:"ACT",
             chosenStat:selectedStat,chosenStatusId:selectedStatusId})}
           className="rounded border border-emerald-500/60 px-3 py-2 text-emerald-200 disabled:opacity-40">
           Ordenar acción inmediata (1 PA)
@@ -1231,6 +1251,9 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
            className="rounded border border-rose-600/50 px-3 py-2 text-rose-200 disabled:opacity-40">
            Ordenar ataque (1 PA)
           </button>}
+         {temporal&&<p role="status" className="w-full text-xs text-cyan-200">
+          La orden manual reserva 1 PA y se resuelve al finalizar su intervalo, sin adelantar los ataques automáticos de la criatura.
+         </p>}
         </div>
        </div>}
       </div>;})}
@@ -1239,7 +1262,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
     {defending&&hasAccess&&<div ref={reactionSectionRef} className="mt-4 scroll-mt-24 space-y-3">
      <h2 className="font-bold text-lg">Elige tu respuesta</h2>
      {!hasReactionBudget&&<p role="status" className="rounded-lg border border-amber-400/50 bg-amber-400/10 p-3 text-sm text-amber-200">
-      No puedes esquivar ni defenderte activamente: {actor&&remainingAp(actor)<=0?"agotaste tus puntos de acción":"agotaste los 100 ticks de este turno"}. Puedes recibir el impacto sin gastar otra acción.
+      No puedes esquivar ni defenderte activamente: {temporal?"te faltan puntos de acción":actor&&remainingAp(actor)<=0?"agotaste tus puntos de acción":"agotaste los 100 ticks de este turno"}. Puedes recibir el impacto sin gastar otra acción.
      </p>}
      <div className="grid grid-cols-4 gap-2 sm:grid-cols-8" role="group" aria-label="Opciones de defensa">
       {options.filter(opt=>!hasReactionBudget?opt.value==="NONE":pending.usesMagic
@@ -1425,8 +1448,8 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
        </div>
       </details>}
       {(enemyMirrors.length>0||enemySummons.length>0)&&<label className="mb-3 block text-sm">Objetivo del ataque
-       <select value={selectedAttackTargetId} onChange={e=>setAttackTargetId(e.target.value)}
-        className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2">
+       <select value={selectedAttackTargetId} disabled={!secondaryTargetSupported} onChange={e=>setAttackTargetId(e.target.value)}
+        className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 disabled:opacity-50">
         <option value="">Personaje rival</option>
         {enemySummons.map(summon=><option key={summon.id} value={"SUMMON:"+summon.id}>
          🐇 {summon.label} · integridad {Math.ceil(summon.integrity)} · golpes {summon.hitCount}/{summon.hitLimit}
@@ -1435,7 +1458,9 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
          {mirror.label} · resistencia {mirror.durability} · posición {Math.round(mirror.center.x*100)}%, {Math.round(mirror.center.y*100)}%
         </option>)}
        </select>
-       <span className="mt-1 block text-xs text-zinc-400">Puedes atacar invocaciones para reducir su integridad y destruirlas al llegar a su límite de impactos. Los espejos siguen reflejando magia.</span>
+       <span className="mt-1 block text-xs text-zinc-400">{temporal
+        ?"Puedes dirigir golpes físicos y magia básica a criaturas o espejos. Los proyectiles y algunas habilidades contra objetivos secundarios siguen pendientes de su recorrido temporal."
+        :"Puedes atacar invocaciones para reducir su integridad y destruirlas al llegar a su límite de impactos. Los espejos siguen reflejando magia."}</span>
       </label>}
       <p className="mb-2 text-xs text-zinc-400">{attackMode==="MAGIC_AREA"
        ? preparedAreaSkill?.attackArea
@@ -1505,10 +1530,11 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
         </p>}
         {missingMoveTrace&&<p role="status" className="mb-2 text-xs text-cyan-200">Dibuja primero el desplazamiento en el plano izquierdo o selecciona «Solo mover».</p>}
         {preparedMovement&&!canCombineAttack&&<p role="status" className="mb-2 text-xs text-amber-300">
-         {actor&&remainingAp(actor)<2
-          ?"Necesitas 2 PA para combinar movimiento y ataque; tienes "+remainingAp(actor)+"."
+         {actor&&(temporal?remainingClockPa:remainingAp(actor))<2
+          ?"Necesitas 2 PA para combinar movimiento y ataque; tienes "+
+           (temporal?remainingClockPa:remainingAp(actor))+"."
           :actor
-           ?"Ya agotaste los 100 ticks de este turno."
+           ?temporal?"Espera al siguiente intervalo con PA disponibles.":"Ya agotaste los 100 ticks de este turno."
            :"No hay recursos disponibles para esta combinación."}
         </p>}
         {attackMode==="MAGIC_AREA"&&!areaCenter&&<p role="status" className="mb-2 text-xs text-violet-300">Marca el centro de la magia en el plano vertical para poder lanzarla.</p>}
@@ -1526,6 +1552,9 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
     {error&&<p role="alert" className="mb-3 text-sm text-rose-300">{error}</p>}
      <section className="rounded-xl border border-amber-400/30 bg-zinc-950 p-3">
       <h3 className="font-semibold text-amber-200">Mini boost de karma 🪷</h3>
+      {temporal&&<p role="status" className="mt-2 rounded border border-cyan-500/50 p-2 text-xs text-cyan-200">
+       La potenciación ocupa una acción de 1 PA. Sus estadísticas se aplican al terminar y el karma real se descuenta una sola vez en esa misma transacción.
+      </p>}
       <p className="mt-1 text-xs text-zinc-400">2 karma por +1 en una estadística base. Toda la distribución cuesta una sola acción (1 PA); el karma gastado no se recupera y los bonos terminan con el combate.</p>
       <p className="mt-2 text-sm">Saldo: <b>{karmaAvailable} 🪷</b> · Gasto seleccionado: <b>{karmaCost} 🪷</b> · Coste de acción: <b>1 PA</b></p>
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -1625,19 +1654,22 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
    <CombatSkillLoadout encounterId={id} side={side} authorized={hasAccess}
     onPrepareArea={prepareAreaSkill} preparedAreaSkillId={preparedAreaSkill?.id??null}
     canUseSkill={ready}
-    canUseAttackSkill={ready&&!missingMoveTrace&&(!preparedMovement||canCombineAttack)} busy={busy} round={state.round}
+    canUseAttackSkill={ready&&!missingMoveTrace&&(!preparedMovement||canCombineAttack)&&
+      (!temporal||!selectedAttackTargetId)} busy={busy} round={state.round}
     mana={state.mana?.[side]?.current??null}
     cooldowns={state.skillCooldowns?.[side]??{}}
     chargeState={state}
-    onCast={(skill,charges)=>castSkill(skill,undefined,undefined,charges)} aimMode={attackMode==="MAGIC_AREA"?"MAGIC_AREA":"PHYSICAL"} magicAimReady={areaCenter!==null} constructionAimReady={canCreateObjects&&constructionCenter!==null} onConstructionMaterialsChange={onConstructionMaterialsChange} onConstructionSkillsChange={onConstructionSkillsChange} categoryFilter={skillCategory} distanceMeters={attackDistance} constructionDistanceMeters={targetDistance} temporal={temporal}/>
+    onCast={(skill,charges)=>castSkill(skill,undefined,undefined,charges)} aimMode={attackMode==="MAGIC_AREA"?"MAGIC_AREA":"PHYSICAL"} magicAimReady={areaCenter!==null} constructionAimReady={canCreateObjects&&constructionCenter!==null} onConstructionMaterialsChange={onConstructionMaterialsChange} onConstructionSkillsChange={onConstructionSkillsChange} categoryFilter={skillCategory} distanceMeters={attackDistance} constructionDistanceMeters={targetDistance} temporal={temporal}
+    temporalSupportedSkillIds={view?.supportedSkillIds}/>
 
    </CombatDialog>
    {temporal&&<CombatDialog open={temporalDefenseOpen} title="Preparar defensa temporal" onClose={()=>setTemporalDefenseOpen(false)}>
     <p className="text-sm text-zinc-300">Elige una postura ahora. Su duración dependerá de tu velocidad; el reloj decidirá qué golpes llegan mientras está activa. La defensa usa las reglas originales de V1.</p>
     <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4" role="group" aria-label="Defensas anticipadas">
-     {options.filter(option=>option.value!=="CONSTRUCTION").map(option=>{
+     {options.filter(option=>option.value!=="CONSTRUCTION"||defenderBlocks.length>0).map(option=>{
       const DefenseIcon=defenseIcons[option.value];
       const inactive=option.value==="BLOCK"&&!activeBlockSlot||
+       option.value==="CONSTRUCTION"&&!chosenDefenseConstruction||
        option.value==="COUNTER"&&!counterPlan||
        option.value==="MAGIC_FIELD"&&(state.mana?.[side]?.current??0)<1;
       return <button type="button" key={option.value} aria-label={option.label}
@@ -1658,6 +1690,17 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
        <option value="OFF_HAND">Mano secundaria · {actor?.offhandWeapon?.name??offhandShield?.name}</option>}
      </select>
     </label>}
+    {defense==="CONSTRUCTION"&&defenderBlocks.length>0&&
+      <label className="mt-3 block text-sm">Bloque propio para interceptar ataques
+       <select value={chosenDefenseConstruction}
+        onChange={e=>setDefenseConstruction(e.target.value)}
+        className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2">
+        {defenderBlocks.map(block=><option key={block.id} value={block.id}>
+         {block.label} · durabilidad {block.durability??0}
+        </option>)}
+       </select>
+       <span className="mt-1 block text-xs text-zinc-400">La cobertura solo intercepta los impactos que realmente alcancen su ubicación. Si se destruye, deja de proteger.</span>
+      </label>}
     {defense==="DODGE"&&<div className="mt-3 space-y-2">
       <p className="text-sm text-zinc-300">Marca una predicción del punto de impacto en el plano. La esquiva no concede invulnerabilidad: cada golpe conserva sus comprobaciones de contacto y evasión de V1.</p>
       <svg viewBox="0 0 100 100" role="button" tabIndex={0}
@@ -1672,13 +1715,18 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
        {predictedCenter&&<circle cx={predictedCenter.x*100} cy={predictedCenter.y*100} r="3"
          fill="#38bdf8" stroke="#e0f2fe" strokeWidth="1" pointerEvents="none"/>}
       </svg>
-      <label className="block text-sm">Dirección del movimiento evasivo
+      <label className="flex items-center gap-2 text-sm">
+       <input type="checkbox" checked={temporalDodgeMoves}
+        onChange={e=>setTemporalDodgeMoves(e.target.checked)}/>
+       Desplazarse durante la esquiva (2 PA). Sin desplazamiento: 1 PA.
+      </label>
+      {temporalDodgeMoves&&<label className="block text-sm">Dirección del movimiento evasivo
        <select value={dodgeDirection==="WEAPON"?"AWAY":dodgeDirection}
         onChange={e=>setDodgeDirection(e.target.value as "AWAY"|"TOWARD")}
         className="ml-2 rounded-lg border border-zinc-700 bg-zinc-900 p-2">
         <option value="AWAY">Alejarse</option><option value="TOWARD">Acercarse</option>
        </select>
-      </label>
+      </label>}
       <p className="text-xs text-zinc-400">{predictedCenter?"Predicción marcada.":"Toca el plano para establecer tu predicción."}</p>
     </div>}
     {defense==="DEFLECT"&&<label className="mt-3 block text-sm">Ángulo de desvío: {angle}°
@@ -1691,26 +1739,32 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
     </label>}
     <button type="button" disabled={!ready||busy||
      defense==="BLOCK"&&!activeBlockSlot||
-     defense==="DODGE"&&!predictedCenter||
+     defense==="DODGE"&&(!predictedCenter||(temporalDodgeMoves&&remainingClockPa<2))||
      defense==="COUNTER"&&!counterPlan||
      defense==="MAGIC_FIELD"&&(state.mana?.[side]?.current??0)<1||
-     defense==="CONSTRUCTION"}
+     defense==="CONSTRUCTION"&&!chosenDefenseConstruction}
      onClick={()=>{
       const chosen:Extract<CombatCommand,{kind:"DEFEND"}>={
        kind:"DEFEND",defense,
        ...(defense==="BLOCK"&&activeBlockSlot?{weaponSlot:activeBlockSlot}:{}),
        ...(defense==="DODGE"&&predictedCenter?{
-        predictedCenter,dodgeDirection:dodgeDirection==="WEAPON"?"AWAY":dodgeDirection}:{}),
+        predictedCenter,
+        ...(temporalDodgeMoves?{dodgeDirection:dodgeDirection==="WEAPON"?"AWAY":dodgeDirection}:{})}:{}),
        ...(defense==="DEFLECT"?{defenseAngle:angle}:{}),
-       ...(defense==="COUNTER"?{counterMagic}:{})
+       ...(defense==="COUNTER"?{counterMagic}:{}),
+       ...(defense==="CONSTRUCTION"&&chosenDefenseConstruction
+         ?{constructionId:chosenDefenseConstruction}:{})
       };
       setTemporalDefenseOpen(false);
       void submit(chosen);
      }}
      className="mt-4 w-full rounded-lg bg-amber-400 px-4 py-3 font-semibold text-zinc-950 disabled:opacity-35">
      {defense==="NONE"?"Esperar sin reaccionar":"Preparar "+(options.find(x=>x.value===defense)?.label.toLowerCase()??"defensa")+
-      (defense==="DODGE"&&dodgeDirection!=="WEAPON"?" · 2 PA":" · 1 PA")}
+      (defense==="DODGE"&&temporalDodgeMoves?" · 2 PA":" · 1 PA")}
     </button>
+    {defense==="DODGE"&&temporalDodgeMoves&&remainingClockPa<2&&<p role="status" className="mt-2 text-xs text-amber-300">
+     Esquivar con desplazamiento requiere 2 PA. Desmarca el desplazamiento para esquivar con 1 PA o espera.
+    </p>}
    </CombatDialog>}
    <CombatDialog open={panel==="stats"} title="Estado y estadísticas" onClose={closePanel}>
     <p className="mb-3 text-xs text-zinc-400">Estadísticas y recursos del encuentro actual. Los modificadores temporales no se guardan en la ficha.</p>

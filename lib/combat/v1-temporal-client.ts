@@ -15,12 +15,17 @@ export type TimelineEncounterResponse={
  viewerSide?:Side|"SPECTATOR";pvp?:boolean;
  timeline:SharedClockDisplay;
  skills?:Array<{id:number;name:string}>;
+ karma?:Partial<Record<Side,number>>;
+ boostStats?:Array<{key:string;label:string}>;
  batches?:number;replayed?:boolean;
 };
 export type V1TemporalView={
  state:CombatState;permissions:Record<Side,boolean>;
  canMove:Record<Side,boolean>;
  timeline:SharedClockDisplay;
+ /** Approved timeline skill IDs returned by authenticated GET only.
+  * Undefined on POST: preserve the last known catalog in the view. */
+ supportedSkillIds?:number[];
  karma?:Partial<Record<Side,number>>;
  boostStats?:Array<{key:string;label:string}>;
 };
@@ -40,7 +45,12 @@ export function projectTimelineToV1(
      !!pa&&pa.used<pa.limit&&response.timeline.waitingFor.includes(side);
  }
  return {state:response.state,permissions,canMove,
-   timeline:response.timeline};
+   timeline:response.timeline,
+   ...(response.karma?{karma:response.karma}:{}),
+   ...(response.boostStats?{boostStats:response.boostStats}:{}),
+   ...(Array.isArray(response.skills)
+     ?{supportedSkillIds:response.skills.map(skill=>skill.id)
+       .filter(id=>Number.isSafeInteger(id)&&id>0)}:{})};
 }
 export type V1ClientIntent=CombatCommand|{kind:"ADVANCE";requestId?:string};
 export type TimelineSubmittedIntent=Record<string,unknown>;
@@ -59,8 +69,12 @@ export function v1IntentToTimeline(
      return {kind:"GUARD",weaponSlot:d.weaponSlot};
    }
    if(d.defense==="NONE")return {kind:"WAIT"};
-   if(d.defense==="CONSTRUCTION")
-     throw new Error("La construcción defensiva todavía no tiene una declaración temporal compatible.");
+   if(d.defense==="CONSTRUCTION"){
+     if(!d.constructionId)
+       throw new Error("Selecciona tu bloque defensivo antes de preparar la postura.");
+     return {kind:"PREPARE_REACTION",defense:"CONSTRUCTION",
+       constructionId:d.constructionId};
+   }
    if(d.planarMove!==undefined)
      throw new Error("El movimiento de defensa debe reservarse como esquiva temporal; no se puede añadir gratis.");
    if(d.defense==="DODGE"){
@@ -83,7 +97,8 @@ export function v1IntentToTimeline(
    throw new Error("La defensa no está admitida por la línea temporal.");
  }
  if(command.kind==="BOOST_KARMA")
-   throw new Error("El impulso de karma requiere autorización de cartera antes de su ejecución temporal.");
+   return {kind:"BOOST_KARMA",requestId:command.requestId,
+     allocation:{...command.allocation}};
  const payload=own(command as unknown as Record<string,unknown>);
  if(command.kind==="MOVE"&&command.direction===undefined)payload.direction="TOWARD";
  if(command.kind==="CAST_SKILL"||command.kind==="USE_ITEM")

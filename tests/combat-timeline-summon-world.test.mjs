@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {newCombatState,actionPoints} from "../lib/combat/turn-engine.ts";
+import {newCombatState,actionPoints,turnTicks,applyCombatCommand} from "../lib/combat/turn-engine.ts";
 import {compileCombatSkill} from "../lib/combat/skill-casting.ts";
 import {
  newTimelineDeclarationSession,declareTimelineCommand,
@@ -208,4 +208,126 @@ test("a real autonomous tick must never be skipped by the next fighter action",a
  assert.equal(due.timeline.clock.events.filter(e=>e.status==="QUEUED").length,2,
    "las esperas de ambos jugadores siguen activas");
  assert.equal(first.combat.tick,10);
+});
+
+
+test("manual summon ATTACK uses V1 contact after one paid temporal window",async()=>{
+ const c=state(),p=skill("ATTACK");
+ c.actors.NPC.positionMeters=.5;
+ c.actors.NPC.fieldPosition={x:.5,y:0};
+ c.summons=[{
+   id:"v1-manual-creature-attack",owner:"PLAYER",sourceSkillId:777,
+   entityKey:"RABBIT",label:"Bnuuy",fieldPosition:{x:.25,y:0},
+   createdRound:1,expiresAtRound:5,controlRangeMeters:15,
+   maintenanceMana:20,integrity:80,hitCount:0,hitLimit:3,
+   links:p.summons[0].links,behavior:p.summons[0].behavior,
+   autoRound:1,autoSpentAp:0,autoNextTick:10,chargesMigrated:true,
+ }];
+ const initial=structuredClone(c);
+ let t=declareTimelineCommand(newTimelineDeclarationSession(c),c,"PLAYER",{
+   kind:"COMMAND_SUMMON",order:"ATTACK",
+   summonId:c.summons[0].id,
+ },"manual-summon-strike-1");
+ t=wait(t,c,"NPC","wait-against-summon-1");
+ assert.equal(t.clock.actors.PLAYER.spentApByRound["1"],1);
+ assert.equal(c.actors.NPC.hp,initial.actors.NPC.hp,
+   "the attack may not hit when it is merely declared");
+ const out=await resolveBasicTimelineWindow(c,t,dice);
+ assert.ok(out);
+ assert.equal(out.combat.tick,10);
+ assert.ok(out.combat.actors.NPC.hp<initial.actors.NPC.hp,
+   "the authorized V1 creature attack damages the actual rival");
+ assert.equal(out.timeline.clock.actors.PLAYER.spentApByRound["1"],1);
+ assert.equal(out.combat.actors.PLAYER.spentTicks,0);
+ assert.ok(out.combat.log.some(e=>e.kind==="RESOLVE"&&e.summonId===c.summons[0].id));
+});
+
+test("a basic physical strike against an enemy creature hits its V1 integrity, not fighter HP",async()=>{
+ const c=state(),p=skill("HOLD");
+ c.actors.NPC.positionMeters=.5;
+ c.actors.NPC.fieldPosition={x:.5,y:0};
+ const summoned={
+   id:"v1-enemy-target-01",owner:"NPC",sourceSkillId:777,
+   entityKey:"RABBIT",label:"Bnuuy enemigo",fieldPosition:{x:.5,y:0},
+   createdRound:1,expiresAtRound:5,controlRangeMeters:15,
+   maintenanceMana:20,integrity:120,hitCount:0,hitLimit:3,
+   links:p.summons[0].links,behavior:p.summons[0].behavior,
+   autoRound:1,autoSpentAp:0,autoNextTick:80,chargesMigrated:true,
+ };
+ c.summons=[summoned];
+ const input={kind:"ATTACK",attackType:"BLUNT",attackSource:"FIST_RIGHT",
+   trajectory:[{x:.1,y:.5},{x:.5,y:.5}],
+   targetSummonId:summoned.id};
+ let t=declareTimelineCommand(newTimelineDeclarationSession(c),c,"PLAYER",
+   input,"physical-target-summon-1");
+ t=wait(t,c,"NPC","target-summon-wait");
+ const out=await resolveBasicTimelineWindow(c,t,dice);
+ assert.ok(out);
+ assert.equal(out.combat.actors.NPC.hp,c.actors.NPC.hp);
+ const actual=out.combat.summons.find(x=>x.id===summoned.id);
+ assert.ok(!actual||actual.integrity<summoned.integrity);
+ assert.ok(out.combat.log.some(e=>e.kind==="RESOLVE"&&
+   e.summonId===summoned.id));
+ assert.equal(out.timeline.clock.actors.PLAYER.spentApByRound["1"],1);
+});
+
+test("a manual action cannot borrow a second autonomous pet slot at its completion tick",async()=>{
+ const c=state(),p=skill("ATTACK");
+ c.actors.NPC.positionMeters=.5;
+ c.actors.NPC.fieldPosition={x:.5,y:0};
+ c.summons=[{id:"manual-slot-test",owner:"PLAYER",sourceSkillId:777,
+   entityKey:"RABBIT",label:"Bnuuy",fieldPosition:{x:.2,y:0},
+   createdRound:1,expiresAtRound:5,controlRangeMeters:15,
+   maintenanceMana:20,integrity:80,hitCount:0,hitLimit:3,
+   links:p.summons[0].links,behavior:p.summons[0].behavior,
+   autoRound:1,autoSpentAp:0,autoNextTick:10,chargesMigrated:true,
+ }];
+ let t=declareTimelineCommand(newTimelineDeclarationSession(c),c,"PLAYER",{
+   kind:"COMMAND_SUMMON",order:"ACT",summonId:c.summons[0].id,
+ },"manual-contact-priority-1");
+ t=wait(t,c,"NPC","manual-priority-wait");
+ const out=await resolveBasicTimelineWindow(c,t,dice);
+ assert.ok(out);
+ assert.equal(out.combat.tick,10);
+ assert.ok(out.combat.summons[0].autoSpentAp<=1,
+   "one manual order cannot grant a free simultaneous automatic action");
+});
+
+test("V1 targeted mirror contact in the clock uses official object damage without fighter HP loss",async()=>{
+ const c=state();
+ c.actors.PLAYER.equippedWeapon={
+   name:"Maza",attackType:"BLUNT",mode:"MELEE",
+   effectiveRangeMeters:3,maximumRangeMeters:3,durability:100,
+   materialPhysicalResistance:100,itemId:451,characterItemId:1451,
+ };
+ c.actors.PLAYER.weaponIntegrity=100;
+ c.constructions=[{
+   id:"mirror-direct",owner:"NPC",sourceSkillId:5,material:"MIRROR",
+   form:"MIRROR",label:"Espejo tangible",center:{x:.5,y:.5},
+   createdRound:1,fieldPosition:{x:1.2,y:0},positionMeters:1.2,
+   tangible:true,durability:100,hitCount:0,
+   mirror:{rayMultiplier:1,reflectionMultiplier:1,rangeMeters:5,
+     attackType:"PIERCE"},
+ }];
+ const starting=structuredClone(c);
+ const physical={kind:"ATTACK",attackType:"BLUNT",attackSource:"MAIN_HAND",
+  targetConstructionId:"mirror-direct",
+  trajectory:[{x:.1,y:.9},{x:.5,y:.5}]};
+ const legacy=applyCombatCommand(c,"PLAYER",physical,dice());
+ let t=declareTimelineCommand(newTimelineDeclarationSession(c),c,"PLAYER",
+  physical,"v1-targeted-mirror-01");
+ t=wait(t,c,"NPC","wait-target-mirror-1");
+ const out=await resolveBasicTimelineWindow(c,t,dice);
+ assert.ok(out);
+ assert.equal(out.combat.tick,turnTicks(c.actors.PLAYER,"BLUNT"),
+   "weapon handling determines actual attack duration on the global clock");
+ assert.equal(out.combat.constructions[0].durability,
+   legacy.constructions[0].durability,
+   "the clock must use the real V1 mirror damage for the same actor stats");
+ assert.equal(out.combat.actors.PLAYER.equippedWeapon.durability,
+   legacy.actors.PLAYER.equippedWeapon.durability,
+   "weapon wear must match V1, not a guessed 25-point mirror hit");
+ assert.equal(out.combat.actors.PLAYER.hp,starting.actors.PLAYER.hp);
+ assert.equal(out.combat.actors.NPC.hp,starting.actors.NPC.hp);
+ assert.deepEqual(c,starting);
 });

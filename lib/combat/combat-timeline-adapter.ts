@@ -9,6 +9,7 @@ import {
   type CombatCommand,type CombatFighter,type CombatState,type PhysicalAttackSource,type Side,
 } from "./turn-engine.ts";
 import type {CombatSkillPlan} from "./skill-casting.ts";
+import type {ApprovedTemporalKarma} from "./timeline-karma-approval.ts";
 import {offhandArmorShield} from "../items/combat-wearables.ts";
 import {fieldPosition,fieldDistance,validatePlanarMove} from "./field-plane.ts";
 import {physicalProjectileFlightTicks} from "./timeline-projectile-flight.ts";
@@ -21,7 +22,7 @@ import {
  * occupies an interval, never one reaction fee per incoming strike. */
 export type TimelinePreparedReaction={
  kind:"PREPARE_REACTION";
- defense:"DODGE"|"ENDURE"|"REPEL"|"DEFLECT"|"MAGIC_FIELD"|"COUNTER";
+ defense:"DODGE"|"ENDURE"|"REPEL"|"DEFLECT"|"MAGIC_FIELD"|"COUNTER"|"CONSTRUCTION";
  requestId?:string;
  /** A guess for AoE/ranged magic; only used for DODGE. */
  predictedCenter?:{x:number;y:number};
@@ -29,6 +30,7 @@ export type TimelinePreparedReaction={
  defenseAngle?:number;
  dodgeDirection?:"TOWARD"|"AWAY";
  counterMagic?:boolean;
+ constructionId?:string;
 };
 /** Proactive raised guard for continuous combat. V1 DEFEND is reactive. */
 export type TimelineCombatCommand=CombatCommand|TimelinePreparedReaction|{
@@ -38,6 +40,8 @@ export type TimelineCombatCommand=CombatCommand|TimelinePreparedReaction|{
 export type CompilationContext={
   /** Resolved only through the approved skills catalog on the server. */
   approvedSkill?:CombatSkillPlan;
+  /** Frozen from effective character stats and an authenticated karma wallet. */
+  approvedKarma?:ApprovedTemporalKarma;
   /** The source of a skill strike is not always a physical equipped weapon. */
 };
 
@@ -128,8 +132,20 @@ export function compileCombatTimelineIntent(
     const reaction=command;
     const keys=Object.keys(reaction);
     if(keys.some(key=>!["kind","defense","requestId","predictedCenter",
-      "defenseAngle","dodgeDirection","counterMagic"].includes(key)))
+      "defenseAngle","dodgeDirection","counterMagic","constructionId"].includes(key)))
       throw new Error("La reacción anticipada incluye parámetros desconocidos.");
+    if(reaction.defense==="CONSTRUCTION"){
+      const block=snapshot.constructions?.find(c=>
+        c.id===reaction.constructionId&&c.owner===by&&
+        c.form==="BLOCK"&&c.tangible&&(c.durability??0)>0&&
+        Math.hypot(c.center.x-.5,c.center.y-.5)<=.35);
+      if(!block)throw new Error("Selecciona un bloque defensivo V1 propio y cercano.");
+      if(reaction.predictedCenter!==undefined||
+        reaction.defenseAngle!==undefined||
+        reaction.dodgeDirection!==undefined||reaction.counterMagic!==undefined)
+        throw new Error("La postura de construcción no acepta movimientos gratis.");
+    }else if(reaction.constructionId!==undefined)
+      throw new Error("Solo una postura de construcción puede seleccionar cobertura.");
     if(reaction.defense==="DEFLECT"){
       if(!Number.isFinite(reaction.defenseAngle)||reaction.defenseAngle!<0||
          reaction.defenseAngle!>=360||reaction.predictedCenter!==undefined)
@@ -178,6 +194,30 @@ export function compileCombatTimelineIntent(
     return {...base,kind:"WAIT",durationTicks:100-remainder,paCost:0};
   }
   case "ATTACK": {
+    if(command.targetSummonId||command.targetConstructionId){
+      const enemy=by==="PLAYER"?"NPC":"PLAYER";
+      const summoned=command.targetSummonId?snapshot.summons?.find(s=>
+        s.id===command.targetSummonId&&s.owner===enemy&&s.integrity>0):undefined;
+      const mirror=command.targetConstructionId?snapshot.constructions?.find(c=>
+        c.id===command.targetConstructionId&&c.owner===enemy&&
+        c.form==="MIRROR"&&c.mirror&&(c.durability??0)>0):undefined;
+      if(Boolean(command.targetSummonId)===Boolean(command.targetConstructionId)||
+        command.targetSummonId&&!summoned||
+        command.targetConstructionId&&!mirror||
+        command.rangedPhysical||command.throwWeapon)
+        throw new Error("El objetivo secundario no pertenece a un ataque básico temporal autorizado.");
+      const target=summoned?.fieldPosition??
+        (mirror?mirror.fieldPosition??fieldPosition(snapshot.actors[enemy]):undefined);
+      if(!target)throw new Error("El objetivo secundario dejó de existir.");
+      const source=command.attackSource??defaultAttackSource(actor);
+      const reach=command.usesMagic?4:effectiveWeaponReachMeters(actor,false,source);
+      const before=fieldPosition(actor);
+      const origin=command.planarMove&&command.movementOrder==="BEFORE"
+        ?{x:before.x+command.planarMove.x,
+          y:before.y+command.planarMove.y}:before;
+      if(Math.hypot(target.x-origin.x,target.y-origin.y)>reach+1e-8)
+        throw new Error("El objetivo secundario está fuera del alcance V1 al declarar.");
+    }
     // The V1 attack must be legal WHEN it is declared, not only when its
     // animation reaches an enemy that might have dodged into or out of
     // range meanwhile. Later loss of reach is resolved as a miss.
@@ -225,8 +265,13 @@ export function compileCombatTimelineIntent(
     return {...base,kind:"SUMMON",durationTicks:normal(actor),paCost:1};
   case "USE_ITEM":
     return {...base,kind:"ITEM",durationTicks:normal(actor),paCost:1};
-  case "BOOST_KARMA":
+  case "BOOST_KARMA":{
+    const approved=context.approvedKarma;
+    if(!approved||approved.requestId!==command.requestId||
+      JSON.stringify(approved.allocation)!==JSON.stringify(command.allocation))
+      throw new Error("El karma requiere aprobación de estadísticas y cartera.");
     return {...base,kind:"KARMA",durationTicks:normal(actor),paCost:1};
+  }
  }
 }
 

@@ -21,7 +21,7 @@ import type {CombatConstruction} from "./constructs.ts";
 import {assertMovementClear,measuredBlock} from "./physical-obstacles.ts";
 import type {CombatSummon} from "./summons.ts";
 import {upkeepTimelineSummonsAtRound} from "./timeline-summon-world.ts";
-import {applyWeaponSelfRepairAtRoundStart} from "./turn-engine.ts";
+import {applyResolvedKarmaBoost,applyWeaponSelfRepairAtRoundStart,clearKarmaBoostsAtCombatEnd} from "./turn-engine.ts";
 import {assertApprovedV2Passives,applyV2ApprovedPassiveRoundStart,
  applyV2ApprovedPassiveContact} from "./timeline-approved-passives.ts";
 import {applyTimelineEquipmentWear} from "./timeline-equipment-replay.ts";
@@ -70,6 +70,11 @@ export type AuthorizedTimelineEffect={
     target:Side;stat:StatusStat;operation:"BONUS"|"MULTIPLIER";
     value:number;durationTurns:number}>;
 
+  /** V1-approved karma boost, frozen server-side when its one-PA action
+   * was declared. The real wallet is charged in the same locked DB tx at
+   * completion, from the newly committed V1 request receipt. */
+  karmaBoosts?:Array<{owner:Side;requestId:string;cost:number;
+    allocation:Record<string,number>;deltas:Record<string,number>}>;
   /** Consume exactly one official encounter-stock unit from a server-compiled
    * catalog copy. Never trust amounts or quantities sent by the player.
    */
@@ -231,6 +236,7 @@ export function commitAuthorizedTimelineBatch(
  const constructionWear=new Map<string,{id:string;amount:number;hitCountDelta:number}>();
  const constructionsCreated:CombatConstruction[]=[];
  const consumableUses:NonNullable<AuthorizedTimelineEffect["consumableUses"]>=[];
+ const karmaBoosts:NonNullable<AuthorizedTimelineEffect["karmaBoosts"]>=[];
  const combatChargeSpends:NonNullable<AuthorizedTimelineEffect["combatChargeSpends"]>=[];
  const moved:Record<Side,Point>={PLAYER:{x:0,y:0},NPC:{x:0,y:0}};
  const clears=new Set<Side>();
@@ -268,6 +274,27 @@ export function commitAuthorizedTimelineBatch(
        throw new Error("Maná acumulado fuera de rango.");
      if(!Number.isFinite(damages[side])||!Number.isFinite(healing[side]))
        throw new Error("Acumulación de daño fuera de rango.");
+   }
+   for(const boost of effect.karmaBoosts??[]){
+     const event=batch.events.find(event=>event.id===effect.eventId);
+     const values=Object.values(boost?.allocation??{});
+     if(!boost||!event||event.kind!=="KARMA"||event.owner!==boost.owner||
+       event.paidAp!==1||!validSide(boost.owner)||
+       typeof boost.requestId!=="string"||
+       !/^[a-zA-Z0-9:_-]{12,100}$/.test(boost.requestId)||
+       event.id!=="V2_"+boost.owner+":"+boost.requestId||
+       !Number.isSafeInteger(boost.cost)||boost.cost<=0||
+       values.length<1||values.length>30||
+       values.some(value=>!Number.isSafeInteger(value)||value<1)||
+       values.reduce((sum,value)=>sum+value,0)*2!==boost.cost||
+       Object.entries(boost.deltas).some(([key,value])=>
+         !["strength","agility","constitution","luck","physicalAttack",
+           "magicAttack","physicalDefense","magicDefense","precision",
+           "dodge","critical","race","maxHp","manaMax","speedValue"].includes(key)||
+         !Number.isFinite(value))||
+       karmaBoosts.some(previous=>previous.owner===boost.owner))
+       throw new Error("El boost temporal no coincide con una reserva de karma autorizada.");
+     karmaBoosts.push(structuredClone(boost));
    }
    for(const charge of effect.combatChargeSpends??[]){
      if(!charge||!validSide(charge.owner)||
@@ -947,6 +974,22 @@ export function commitAuthorizedTimelineBatch(
      throw new Error("La habilidad aún se encuentra en enfriamiento.");
    next.skillCooldowns[skill.owner]![String(skill.skillId)]=skill.nextAvailableRound;
  }
+ // V1 is still the sole formula and mutation authority for karma boosts.
+ // Apply after all simultaneous impact calculations, so a speed/armor boost
+ // never retroactively changes another strike finishing at this same tick.
+ // The route debits the actual wallet from these NEW request receipts in
+ // its same transaction, before persisting the combatSession.
+ for(const boost of karmaBoosts){
+   const oldMode=next.timelineMode;
+   const oldSpentAp=next.actors[boost.owner].spentAp;
+   const shell=structuredClone(next);
+   shell.timelineMode="SCHEDULED";
+   const calculated=applyResolvedKarmaBoost(shell,boost.owner,
+     boost.requestId,boost.allocation,boost.cost,boost.deltas);
+   Object.assign(next,calculated);
+   next.timelineMode=oldMode;
+   next.actors[boost.owner].spentAp=oldSpentAp;
+ }
  // A double KO is a draw. Never cancel the second simultaneous strike merely
  // because the first fighter reached zero HP while computing the batch.
  if((next.actors.PLAYER.hp<=0||next.actors.NPC.hp<=0)&&
@@ -961,6 +1004,9 @@ export function commitAuthorizedTimelineBatch(
    next.narrativeHistory.push(end);
    next.log.push(end);
    next.log=next.log.slice(-100);
+   // V1 temporary karma bonuses end WITH the encounter, never on the real
+   // character sheet. The same original V1 cleanup must run in both modes.
+   clearKarmaBoostsAtCombatEnd(next);
    next.narrativeText=narrateCombat(next.narrativeHistory,next.actors);
    next.narrativeVersion=COMBAT_NARRATIVE_VERSION;
  }

@@ -10,6 +10,7 @@
  */
 import {actionPoints,type CombatState,type Side} from "./turn-engine.ts";
 import type {CombatSkillPlan} from "./skill-casting.ts";
+import type {ApprovedTemporalKarma} from "./timeline-karma-approval.ts";
 import {combatChargeBalance} from "./charge-pools.ts";
 import {
   compileCombatTimelineIntent,newTimelineForCombat,
@@ -29,6 +30,8 @@ export type TimelineDeclaration={
   id:string;owner:Side;command:TimelineCombatCommand;
   /** Frozen, server-compiled catalog plan at the time of declaration. */
   approvedSkill?:CombatSkillPlan;
+  /** Server-authorized V1 karma deltas; never supplied by the browser. */
+  approvedKarma?:ApprovedTemporalKarma;
   /** Stored on the server only: never reveal enemy positions or hidden aim. */
   signature:string;
 };
@@ -132,13 +135,31 @@ export function declareTimelineCommand(
  if(command.kind==="COMMAND_SUMMON"){
    if(Object.keys(command).some(key=>
      !["kind","requestId","summonId","order","targetId",
-       "newBehavior","planarMove"].includes(key)))
+       "newBehavior","planarMove","chosenStat","chosenStatusId"].includes(key)))
      throw new Error("La orden de invocación incluye parámetros no autorizados.");
    const creature=(snapshot.summons??[]).find(s=>
      s.id===command.summonId&&s.owner===owner&&s.integrity>0);
    if(!creature)throw new Error("No controlas esa invocación.");
-   if(!["MOVE","CHANGE_BEHAVIOR","CHANGE_TARGET"].includes(command.order))
-     throw new Error("La orden requiere un resolutor de contacto o ataque autónomo.");
+   if(!["MOVE","CHANGE_BEHAVIOR","CHANGE_TARGET","ACT","ATTACK"].includes(command.order))
+     throw new Error("La orden requiere un resolutor de criatura autorizado.");
+   if(["ACT","ATTACK"].includes(command.order)){
+     if(command.newBehavior!==undefined||command.targetId!==undefined||
+       command.planarMove!==undefined)
+       throw new Error("Una orden de ataque o contacto no puede alterar movimiento o comportamiento.");
+     const enemy=owner==="PLAYER"?"NPC":"PLAYER";
+     const canAttack=creature.behavior.target==="OPPONENT"&&
+       (creature.behavior.mode==="ATTACK"||
+        creature.behavior.allowedModes.includes("MANUAL"));
+     if(command.order==="ATTACK"&&!canAttack)
+       throw new Error("La criatura no puede atacar ese objetivo.");
+     if(command.order==="ATTACK"&&creature.targetId?.startsWith("SUMMON:")&&
+       !snapshot.summons?.some(s=>s.id===creature.targetId!.slice(7)&&
+         s.owner!==owner&&s.integrity>0))
+       throw new Error("La invocación objetivo desapareció.");
+     if(command.order==="ATTACK"&&!creature.targetId?.startsWith("SUMMON:")&&
+       snapshot.actors[enemy].hp<=0)
+       throw new Error("La criatura no puede atacar a un rival derrotado.");
+   }
  }
  if(command.kind==="USE_ITEM"){
    if(!/^[a-zA-Z0-9:_-]{12,100}$/.test(command.requestId)||
@@ -175,6 +196,8 @@ export function declareTimelineCommand(
    id:eventId,owner,command:structuredClone(command),signature,
    ...(command.kind==="CAST_SKILL"&&context.approvedSkill
      ?{approvedSkill:structuredClone(context.approvedSkill)}:{}),
+   ...(command.kind==="BOOST_KARMA"&&context.approvedKarma
+     ?{approvedKarma:structuredClone(context.approvedKarma)}:{}),
  };
  next.receipts[eventId]={owner,signature};
  return next;

@@ -53,8 +53,12 @@ export function parseExperimentalV2Command(raw:unknown):TimelineCombatCommand{
    return raw as TimelineCombatCommand;
  case "PREPARE_REACTION":
    if(!keys(raw,["kind","defense","defenseAngle","predictedCenter",
-     "dodgeDirection","counterMagic"])||
-     !["DODGE","ENDURE","REPEL","DEFLECT","MAGIC_FIELD","COUNTER"].includes(String(raw.defense))||
+     "dodgeDirection","counterMagic","constructionId"])||
+     !["DODGE","ENDURE","REPEL","DEFLECT","MAGIC_FIELD","COUNTER","CONSTRUCTION"].includes(String(raw.defense))||
+     raw.constructionId!==undefined&&
+       (typeof raw.constructionId!=="string"||
+        raw.constructionId.length<1||raw.constructionId.length>160)||
+     (raw.defense==="CONSTRUCTION")!==(raw.constructionId!==undefined)||
      raw.predictedCenter!==undefined&&!position(raw.predictedCenter)||
      raw.defenseAngle!==undefined&&
        (typeof raw.defenseAngle!=="number"||!Number.isFinite(raw.defenseAngle))||
@@ -63,6 +67,20 @@ export function parseExperimentalV2Command(raw:unknown):TimelineCombatCommand{
        !["TOWARD","AWAY"].includes(String(raw.dodgeDirection)))
      return wrong();
    return raw as TimelineCombatCommand;
+ case "BOOST_KARMA":{
+   if(!keys(raw,["kind","requestId","allocation"])||
+      typeof raw.requestId!=="string"||
+      !/^[a-zA-Z0-9:_-]{12,100}$/.test(raw.requestId)||
+      !object(raw.allocation)||
+      Object.keys(raw.allocation).length<1||
+      Object.keys(raw.allocation).length>30||
+      Object.entries(raw.allocation).some(([key,value])=>
+        !/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(key)||
+        !Number.isSafeInteger(value)||Number(value)<1||
+        Number(value)>1000))
+     return wrong();
+   return raw as TimelineCombatCommand;
+ }
  case "USE_ITEM":{
    if(!keys(raw,["kind","itemId","characterItemId","requestId"])||
       !Number.isSafeInteger(raw.itemId)||Number(raw.itemId)<1||
@@ -76,9 +94,20 @@ export function parseExperimentalV2Command(raw:unknown):TimelineCombatCommand{
  case "COMMAND_SUMMON":{
    const id=raw.summonId;
    if(!keys(raw,["kind","summonId","order","targetId","newBehavior",
-      "planarMove"])||
+      "planarMove","chosenStat","chosenStatusId"])||
       typeof id!=="string"||id.length<1||id.length>160||
-      !["CHANGE_BEHAVIOR","CHANGE_TARGET","MOVE"].includes(String(raw.order))||
+      !["CHANGE_BEHAVIOR","CHANGE_TARGET","MOVE","ACT","ATTACK"].includes(String(raw.order))||
+      (raw.chosenStat!==undefined||raw.chosenStatusId!==undefined)&&
+        !["ACT","ATTACK"].includes(String(raw.order))||
+      raw.chosenStat!==undefined&&
+        (typeof raw.chosenStat!=="string"||raw.chosenStat.length>64||
+         !/^[a-zA-Z][a-zA-Z0-9_.:-]*$/.test(raw.chosenStat))||
+      raw.chosenStatusId!==undefined&&
+        (typeof raw.chosenStatusId!=="string"||raw.chosenStatusId.length>160||
+         !/^[a-zA-Z0-9_.:-]+$/.test(raw.chosenStatusId))||
+      ["ACT","ATTACK"].includes(String(raw.order))&&
+        (raw.newBehavior!==undefined||raw.targetId!==undefined||
+         raw.planarMove!==undefined)||
       raw.order==="CHANGE_BEHAVIOR"&&
         (!["FOLLOW","ATTACK","PROTECT","HOLD","MANUAL"]
           .includes(String(raw.newBehavior))||
@@ -156,8 +185,17 @@ export function parseExperimentalV2Command(raw:unknown):TimelineCombatCommand{
    const heights=raw.projectileHeights;
    if(!keys(raw,["kind","attackType","attackSource","usesMagic","trajectory",
       "areaCenter","rangedPhysical","throwWeapon","projectileHeights",
-      "planarMove","movementOrder"])||
+      "planarMove","movementOrder","targetSummonId","targetConstructionId"])||
      !types.includes(String(raw.attackType))||
+     raw.targetSummonId!==undefined&&
+       (typeof raw.targetSummonId!=="string"||
+        !/^[a-zA-Z0-9_.:-]{1,160}$/.test(raw.targetSummonId))||
+     raw.targetConstructionId!==undefined&&
+       (typeof raw.targetConstructionId!=="string"||
+        !/^[a-zA-Z0-9_.:-]{1,160}$/.test(raw.targetConstructionId))||
+     raw.targetSummonId!==undefined&&raw.targetConstructionId!==undefined||
+     (raw.targetSummonId!==undefined||raw.targetConstructionId!==undefined)&&
+       (raw.rangedPhysical===true||raw.throwWeapon===true)||
      raw.attackSource!==undefined&&!sources.includes(String(raw.attackSource))||
      raw.usesMagic!==undefined&&typeof raw.usesMagic!=="boolean"||
      raw.rangedPhysical!==undefined&&typeof raw.rangedPhysical!=="boolean"||

@@ -65,8 +65,11 @@ test("V1 shield, dodge, magic field and waiting compile to clock declarations",(
    {kind:"WAIT"});
  assert.throws(()=>v1IntentToTimeline({kind:"DEFEND",defense:"BLOCK"}),/escudo/);
  assert.throws(()=>v1IntentToTimeline({kind:"DEFEND",defense:"DODGE"}),/predicción/);
+ assert.deepEqual(v1IntentToTimeline({kind:"DEFEND",defense:"CONSTRUCTION",
+   constructionId:"owned-block-01"}),{kind:"PREPARE_REACTION",
+   defense:"CONSTRUCTION",constructionId:"owned-block-01"});
  assert.throws(()=>v1IntentToTimeline({kind:"DEFEND",defense:"CONSTRUCTION"}),
-   /no tiene una declaración/);
+   /Selecciona tu bloque defensivo/);
 });
 
 test("V1 manual planar movement is accepted by the clock parser with original geometry",()=>{
@@ -93,8 +96,12 @@ test("V1 full precision trajectories survive the clock parser, no invented 16-po
 });
 
 test("unsupported physical-world commands fail explicitly, never disappear silently",()=>{
- assert.throws(()=>v1IntentToTimeline({kind:"BOOST_KARMA",requestId:"stable-karma-123",
-   allocation:{strength:1}}),/autorización/);
+ assert.deepEqual(v1IntentToTimeline({kind:"BOOST_KARMA",requestId:"stable-karma-123",
+   allocation:{strength:1}}),{kind:"BOOST_KARMA",requestId:"stable-karma-123",
+   allocation:{strength:1}});
+ assert.throws(()=>parseExperimentalV2Command({kind:"BOOST_KARMA",
+   requestId:"stable-karma-123",allocation:{strength:1},cost:0}),
+   /Orden no disponible/);
  assert.throws(()=>v1IntentToTimeline({kind:"DEFEND",defense:"DODGE",
    predictedCenter:{x:.5,y:.5},dodgeDirection:"WEAPON"}),/trayectoria temporal/);
  assert.deepEqual(v1IntentToTimeline({kind:"WAIT",requestId:"stable-wait-123"}),

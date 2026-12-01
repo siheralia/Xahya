@@ -62,7 +62,7 @@ function occupiesCreatureSlot(
    if(event.owner!==owner||event.endsAtTick!==tick)return false;
    const cmd=session.declarations[event.id]?.command;
    return cmd?.kind==="COMMAND_SUMMON"&&cmd.summonId===summonId&&
-     cmd.order==="MOVE";
+     ["MOVE","ACT","ATTACK"].includes(cmd.order);
  });
 }
 

@@ -16,6 +16,8 @@ import {summonStat,type CombatSummon} from "./summons.ts";
 import type {CombatSkillPlan} from "./skill-casting.ts";
 import type {AuthorizedTimelineEffect} from "./timeline-batch-resolver.ts";
 import {isolatePhysicalShadow} from "./timeline-basic-strike.ts";
+import {coreEffect,approvedNewStatuses,approvedInversions}
+ from "./timeline-autonomous-effects.ts";
 
 type Skill=Extract<CombatCommand,{kind:"CAST_SKILL"}>;
 type Order=Extract<CombatCommand,{kind:"COMMAND_SUMMON"}>;
@@ -98,17 +100,85 @@ export function simulateApprovedTimelineSummon(
 export function simulateTimelineSummonOrder(
  combat:CombatState,clock:ContinuousCombatTimeline,event:TimelineEvent,
  command:Order,
+ hitDice:{hit:number;critical:number;defense:number}={hit:0.5,critical:0.5,defense:0.5},
+ defenseDice:{hit:number;critical:number;defense:number}={hit:0.5,critical:0.5,defense:0.5},
+ preparedDefense:Extract<CombatCommand,{kind:"DEFEND"}>={kind:"DEFEND",defense:"NONE"},
 ):AuthorizedTimelineEffect{
  if(!validEvent(combat,clock,event)||event.kind!=="SUMMON"||
    command.kind!=="COMMAND_SUMMON"||
-   !["CHANGE_BEHAVIOR","CHANGE_TARGET","MOVE"].includes(command.order)||
+   !["CHANGE_BEHAVIOR","CHANGE_TARGET","MOVE","ACT","ATTACK"].includes(command.order)||
    Object.keys(command).some(key=>!["kind","requestId","summonId",
-     "order","targetId","newBehavior","planarMove"].includes(key)))
+     "order","targetId","newBehavior","planarMove",
+     "chosenStat","chosenStatusId"].includes(key))||
+   (!["ACT","ATTACK"].includes(command.order)&&
+     (command.chosenStat!==undefined||command.chosenStatusId!==undefined))||
+   command.chosenStat!==undefined&&
+     (typeof command.chosenStat!=="string"||command.chosenStat.length>64)||
+   command.chosenStatusId!==undefined&&
+     (typeof command.chosenStatusId!=="string"||command.chosenStatusId.length>160))
    throw new Error("La orden necesita el resolutor temporal de ataques de criatura.");
  const creature=(combat.summons??[]).find(x=>
    x.id===command.summonId&&x.owner===event.owner);
  if(!creature||!creature.chargesMigrated)
    throw new Error("No controlas esa criatura temporal.");
+ if(command.order==="ACT"||command.order==="ATTACK"){
+   const shadow=shadowForWorld(combat,event.owner,event.endsAtTick);
+   const launched=applyCombatCommand(shadow,event.owner,command,hitDice);
+   if(launched.pending&&
+     (launched.pending.summonId!==creature.id||
+      launched.pending.against!==(event.owner==="PLAYER"?"NPC":"PLAYER")))
+     throw new Error("La criatura intentó atacar con identidad ajena.");
+   const resolved=launched.pending
+     ?applyCombatCommand(launched,launched.pending.against,
+       preparedDefense,defenseDice):launched;
+   if(resolved.pending)throw new Error("La orden manual del familiar quedó inconclusa.");
+   const after=resolved.summons?.find(x=>x.id===creature.id);
+   if(!after||after.integrity!==creature.integrity)
+     throw new Error("Una orden manual alteró la integridad propia de la criatura.");
+   const changed:NonNullable<AuthorizedTimelineEffect["summonUpdates"]>[number]={
+     id:creature.id,owner:creature.owner,fieldPosition:{...after.fieldPosition},
+   };
+   if(after.autoNextTick!==undefined){
+     const pace=after.autoNextTick-resolved.tick;
+     if(!Number.isSafeInteger(pace)||pace<=0)
+       throw new Error("El familiar no reservó su propia siguiente acción.");
+     changed.autoNextTick=event.endsAtTick+pace;
+     changed.autoRound=timelineRoundOf(event.endsAtTick);
+     changed.autoSpentAp=after.autoSpentAp??0;
+   }
+   const impacted:NonNullable<AuthorizedTimelineEffect["summonImpacts"]>=[];
+   for(const target of combat.summons??[]){
+     if(target.owner===event.owner)continue;
+     const actual=resolved.summons?.find(x=>x.id===target.id);
+     const damage=target.integrity-(actual?.integrity??0);
+     const count=(actual?.hitCount??target.hitCount+1)-target.hitCount;
+     if(damage<0||count<0||count>1)
+       throw new Error("La orden manual alteró una invocación ajena.");
+     if(damage>0||count>0)impacted.push({
+       id:target.id,owner:target.owner,damage,hitCountDelta:Math.max(1,count),
+     });
+   }
+   const approval=approvedInversions(combat,resolved,creature);
+   const other=event.owner==="PLAYER"?"NPC":"PLAYER";
+   const manaSpent:Partial<Record<Side,number>>={};
+   for(const side of sides){
+     const spent=(combat.mana?.[side]?.current??0)-
+       (resolved.mana?.[side]?.current??0);
+     const defensive=launched.pending&&side===other&&
+       preparedDefense.defense==="MAGIC_FIELD"?1:0;
+     const expected=(side===event.owner?approval.manaSpent:0)+defensive;
+     if(spent!==expected)
+       throw new Error("La orden manual modificó maná fuera de sus módulos aprobados.");
+   }
+   if(approval.manaSpent)manaSpent[event.owner]=approval.manaSpent;
+   const base=coreEffect(combat,approval.validation,event);
+   const statuses=approvedNewStatuses(combat,resolved,event,creature);
+   return {...base,eventId:event.id,
+     summonUpdates:[changed],summonImpacts:impacted,
+     summonContactStatuses:statuses,
+     summonInversions:approval.inversions,
+     ...(approval.manaSpent?{manaSpent}:{})};
+ }
  const shadow=shadowForWorld(combat,event.owner,event.endsAtTick);
  const resolved=applyCombatCommand(shadow,event.owner,command,
    {hit:0.5,critical:0.5,defense:0.5});

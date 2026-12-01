@@ -26,6 +26,7 @@ import {simulateApprovedTimelineFusion} from "./timeline-fusion-world.ts";
 import {simulateApprovedTimelineChargeBuff} from "./timeline-charge-buffs.ts";
 import {assertApprovedV2Passives} from "./timeline-approved-passives.ts";
 import {simulateApprovedTimelineOffense} from "./timeline-offensive-skill.ts";
+import {simulateV1TimelineTargetedBasicAttack} from "./timeline-targeted-basic.ts";
 import {simulateBasicTimelineConsumable} from "./timeline-consumables.ts";
 import {simulateApprovedTimelineConstruction}
  from "./timeline-construction-world.ts";
@@ -61,8 +62,7 @@ export function assertBasicTimelineEligible(combat:CombatState):void{
      !(status.id.startsWith("V2_SUPPORT:")&&status.by===status.target)&&
      !(status.id.startsWith("V2_CHARGE:")&&status.by===status.target)&&
      !(status.id.startsWith("V2_HOSTILE:")&&status.by!==status.target)&&
-     !status.id.startsWith("V2_SUMMON:"))||
-   Object.values(combat.karmaBoosts??{}).some(x=>Object.keys(x??{}).length>0))
+     !status.id.startsWith("V2_SUMMON:")))
    throw new Error("El encuentro requiere el resolutor temporal completo de efectos.");
  assertApprovedV2Passives(combat);
 }
@@ -167,7 +167,7 @@ export function simulateBasicTimelinePassiveAction(
      event.durationTicks!==reservedTimelineTurnTicks(fighter,event))
      throw new Error("La reacción no coincide con la duración temporal aprobada.");
    const defense=command.defense;
-   if(!["DODGE","ENDURE","REPEL","DEFLECT","MAGIC_FIELD","COUNTER"].includes(defense))
+   if(!["DODGE","ENDURE","REPEL","DEFLECT","MAGIC_FIELD","COUNTER","CONSTRUCTION"].includes(defense))
      throw new Error("Reacción temporal no permitida.");
    if(defense==="MAGIC_FIELD"&&(combat.mana?.[event.owner]?.current??0)<1)
      throw new Error("No hay maná para mantener el campo mágico.");
@@ -179,7 +179,8 @@ export function simulateBasicTimelinePassiveAction(
        summary:fighter.name+" mantuvo una reacción de "+
          ({DODGE:"esquiva",ENDURE:"resistencia",REPEL:"repulsión",
            DEFLECT:"desvío",MAGIC_FIELD:"campo mágico",
-           COUNTER:"contraataque preparado"} as const)[defense]+
+           COUNTER:"contraataque preparado",
+           CONSTRUCTION:"cobertura de construcción"} as const)[defense]+
          " hasta el tick "+event.endsAtTick}],
    };
  }
@@ -247,6 +248,16 @@ export async function resolveBasicTimelineWindow(
      });
    let posture=timelineDefenseForImpact(reaction,incoming);
    const actualEvent=activeTimelineReactionAt(batchState,rival,event.endsAtTick);
+   if(posture.defense==="CONSTRUCTION"){
+     // A posture owns its PA for the whole interval, but a wall destroyed
+     // by an earlier blow is no longer a valid source of cover. V1 must
+     // receive NONE rather than throwing and stranding the next impact.
+     const wall=snapshot.constructions?.find(c=>
+       c.id===posture.constructionId&&c.owner===rival&&
+       c.form==="BLOCK"&&c.tangible&&(c.durability??0)>0&&
+       Math.hypot(c.center.x-.5,c.center.y-.5)<=.35);
+     if(!wall)posture={kind:"DEFEND",defense:"NONE"};
+   }
    if(posture.defense==="COUNTER"){
      // An autonomous creature/mirror is not a legal V1 counter target.
      // One paid posture grants at most one retaliation, even against two
@@ -292,6 +303,10 @@ export async function resolveBasicTimelineWindow(
    (snapshot,declaration,event,batch)=>{
      const state=snapshot as CombatState;
      const command=declaration.command;
+     if(event.kind==="ATTACK"&&command.kind==="ATTACK"&&
+       (command.targetSummonId||command.targetConstructionId))
+       return simulateV1TimelineTargetedBasicAttack(state,batch.state,
+         event,command,makeDice());
      if(event.kind==="ATTACK"&&command.kind==="ATTACK"&&
        (command.rangedPhysical===true||command.throwWeapon===true))
        return simulateTimelineProjectileLaunch(state,batch.state,event,command);
@@ -342,12 +357,34 @@ export async function resolveBasicTimelineWindow(
        return simulateApprovedTimelineSummon(state,batch.state,event,command,
          declaration.approvedSkill);
      }
-     if(event.kind==="SUMMON"&&command.kind==="COMMAND_SUMMON")
+     if(event.kind==="SUMMON"&&command.kind==="COMMAND_SUMMON"){
+       if(command.order==="ACT"||command.order==="ATTACK"){
+         const reaction=defend(event,batch.state,
+           {usesMagic:false,isArea:false},state);
+         const effect=simulateTimelineSummonOrder(state,batch.state,event,
+           command,makeDice(),makeDice(),reaction.posture);
+         const hostile=effect.logs?.some(log=>
+           log.kind==="ATTACK"||log.kind==="RESOLVE");
+         return collect(effect,hostile?reaction:{...reaction,fieldId:undefined});
+       }
        return simulateTimelineSummonOrder(state,batch.state,event,command);
+     }
      if(event.kind==="MOVE"&&command.kind==="MOVE")
        return simulateBasicTimelineMove(state,batch.state,event,command);
      if(event.kind==="ITEM"&&command.kind==="USE_ITEM")
        return simulateBasicTimelineConsumable(state,batch.state,event,command);
+     if(event.kind==="KARMA"&&command.kind==="BOOST_KARMA"){
+       const approved=declaration.approvedKarma;
+       if(!approved||approved.requestId!==command.requestId||
+         event.paidAp!==1||
+         event.durationTicks!==reservedTimelineTurnTicks(state.actors[event.owner],event))
+         throw new Error("El bono de karma no tiene autorización temporal.");
+       return {eventId:event.id,karmaBoosts:[{
+         owner:event.owner,requestId:approved.requestId,
+         allocation:{...approved.allocation},
+         cost:approved.cost,deltas:{...approved.deltas},
+       }]};
+     }
      const passive=simulateBasicTimelinePassiveAction(state,batch.state,event,command);
      if(event.kind==="REACT"&&command.kind==="PREPARE_REACTION"&&
        command.defense==="MAGIC_FIELD"){

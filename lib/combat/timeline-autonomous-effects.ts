@@ -10,7 +10,7 @@ import {
  applyCombatCommand,beginNextMirrorRay,progressAutonomousSummons,
  type CombatCommand,type CombatState,type Side,type Point,
 } from "./turn-engine.ts";
-import {timelineRoundOf,type ContinuousCombatTimeline}
+import {timelineRoundOf,type ContinuousCombatTimeline,type TimelineEvent}
  from "./action-timeline.ts";
 import type {WorldTimelineEvent} from "./timeline-world-batch.ts";
 import type {AuthorizedTimelineEffect} from "./timeline-batch-resolver.ts";
@@ -61,8 +61,8 @@ function sameOldStatuses(before:SummonStatus[],after:SummonStatus[]):boolean{
    return JSON.stringify(base)===JSON.stringify(next);
  });
 }
-function coreEffect(
- before:CombatState,after:CombatState,event:WorldTimelineEvent,
+export function coreEffect(
+ before:CombatState,after:CombatState,event:Pick<TimelineEvent,"id"|"endsAtTick">,
 ):AuthorizedTimelineEffect{
  if(after.pending||after.round!==timelineRoundOf(event.endsAtTick)||
    JSON.stringify(before.combatCharges??{})!==
@@ -114,8 +114,8 @@ function coreEffect(
  * template, including RANDOM/COMBAT selectors, then converted into a patch.
  * Inversions and charge transfers require a separate reversible V2 patch.
  */
-function approvedNewStatuses(
- before:CombatState,after:CombatState,event:WorldTimelineEvent,
+export function approvedNewStatuses(
+ before:CombatState,after:CombatState,event:Pick<TimelineEvent,"owner"|"id"|"endsAtTick">,
  creature:CombatSummon,
 ):NonNullable<AuthorizedTimelineEffect["summonContactStatuses"]>{
  const existing=new Set((before.summonStatuses??[]).map(s=>s.id));
@@ -140,7 +140,7 @@ function approvedNewStatuses(
  * client data is accepted, and every inversion is tied to an approved
  * creature-contact micromodule and its exact mana fee.
  */
-function approvedInversions(
+export function approvedInversions(
  before:CombatState,after:CombatState,creature:CombatSummon,
 ):{inversions:NonNullable<AuthorizedTimelineEffect["summonInversions"]>;
    manaSpent:number;validation:CombatState}{

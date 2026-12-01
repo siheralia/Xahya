@@ -476,7 +476,8 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
  const enemySummons=state?.summons?.filter(c=>c.owner!==side)??[];
  const alliedSummons=state?.summons?.filter(c=>c.owner===side)??[];
  const secondaryTargetSupported=!temporal||
-   (attackMode!=="RANGED"&&attackMode!=="THROW"&&!preparedAreaSkill);
+   (attackMode!=="RANGED"&&attackMode!=="THROW"&&
+    (!preparedAreaSkill||view?.targetableSkillIds?.includes(preparedAreaSkill.id)===true));
  const selectedAttackTargetId=secondaryTargetSupported&&
    (enemyMirrors.some(c=>c.id===attackTargetId)||
     enemySummons.some(c=>"SUMMON:"+c.id===attackTargetId))?attackTargetId:"";
@@ -529,6 +530,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
  const chosenDefenseConstruction=defenderBlocks.some(c=>c.id===defenseConstruction)?defenseConstruction:defenderBlocks[0]?.id;
  const targetWorld=state?
    enemySummons.find(c=>c.id===selectedSummonId)?.fieldPosition??
+   enemyMirrors.find(c=>c.id===selectedMirrorId)?.fieldPosition??
      fieldPosition(state.actors[opposingSide]):undefined;
  const targetDistance=actor&&targetWorld?Math.hypot(
    fieldPosition(actor).x-targetWorld.x,fieldPosition(actor).y-targetWorld.y):0;

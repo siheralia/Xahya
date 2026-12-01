@@ -65,8 +65,7 @@ export function simulateV1TimelineTargetedSkill(
    !diceValid(rolls))
    throw new Error("La técnica dirigida no tiene un resolutor V1 temporal aprobado.");
  const owner=event.owner,enemy=opposite(owner),actor=combat.actors[owner];
- const source=command.attackSource??
-   (plan.attackArea?.shape==="SELF_FIELD"?"KICK":defaultAttackSource(actor));
+ const source=command.attackSource??defaultAttackSource(actor);
  const selected=weaponForSource(actor,source);
  const weaponStrike=plan.usesMagic!==true&&selected!==undefined&&
    (command.attackSource==="MAIN_HAND"||command.attackSource==="OFF_HAND");

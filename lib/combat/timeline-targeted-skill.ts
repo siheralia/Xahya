@@ -79,7 +79,8 @@ export function simulateV1TimelineTargetedSkill(
  const mana=combat.mana?.[owner]?.current;
  const round=timelineRoundOf(event.endsAtTick);
  const availability=combat.skillCooldowns?.[owner]?.[String(plan.id)]??0;
- if(!Number.isFinite(mana)||mana!<plan.cost||availability===-1||availability>round)
+ if(mana===undefined||!Number.isFinite(mana)||mana<plan.cost||
+   availability===-1||availability>round)
    throw new Error("Falta maná o la habilidad aún está en enfriamiento.");
  const summon=command.targetSummonId?combat.summons?.find(s=>
    s.id===command.targetSummonId&&s.owner===enemy&&s.integrity>0):undefined;

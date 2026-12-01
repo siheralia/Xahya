@@ -21,7 +21,8 @@ test("no spectator or rival sees authenticated V1 karma receipts in either chron
  for(const viewer of ["SPECTATOR","NPC","PLAYER"]){
   const view=publicV2CombatState(c,viewer);
   assert.equal(view.log[0].requestId,undefined);
-  assert.equal(view.narrativeHistory[0].requestId,undefined);
+  assert.equal(view.narrativeHistory?.[0]?.requestId,undefined,
+   "the complete history can be omitted, but never leak a receipt");
   assert.equal(view.processedKarmaRequests,undefined);
   assert.equal(view.log[0].karmaSpent,2);
  }

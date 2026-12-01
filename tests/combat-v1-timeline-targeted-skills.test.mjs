@@ -142,3 +142,35 @@ test("client cannot submit forged skill formula or choose two secondary targets"
      /Orden no disponible/);
  }
 });
+
+test("secondary-target basic magic is not free when the target disappears",async()=>{
+ const c=state();c.summons=[rabbit()];
+ let session=declareTimelineCommand(newTimelineDeclarationSession(c),c,"PLAYER",{
+  kind:"ATTACK",attackType:"BLUNT",usesMagic:true,
+  areaCenter:{x:.5,y:.5},targetSummonId:c.summons[0].id,
+ },"basic-magic-summon-miss-001");
+ session=declareTimelineCommand(session,c,"NPC",{kind:"WAIT"},
+  "npc-magic-miss-wait-001");
+ const changed=structuredClone(c);changed.summons=[];
+ const out=await resolveBasicTimelineWindow(changed,session,dice);
+ assert.ok(out);
+ assert.equal(out.combat.actors.NPC.hp,changed.actors.NPC.hp);
+ assert.equal(out.combat.mana.PLAYER.current,changed.mana.PLAYER.current-1,
+  "magic consumes 1 mana even when the target vanished during casting");
+ assert.ok(out.combat.log.some(e=>e.kind==="RESOLVE"&&!e.contact));
+});
+
+test("V1 client receives secondary-target authorization only from authenticated skill roster",async()=>{
+ const {projectTimelineToV1}=await import("../lib/combat/v1-temporal-client.ts");
+ const c=state();
+ const response={mode:"EXPERIMENTAL_V2",state:c,viewerSide:"PLAYER",
+  timeline:{tick:0,round:1,waitingFor:["PLAYER"],
+   pa:{PLAYER:{used:0,limit:2},NPC:{used:0,limit:2}},running:[]},
+  skills:[{id:11,name:"Directa",canTargetSecondary:true},
+   {id:12,name:"Debuff",canTargetSecondary:false}]};
+ assert.deepEqual(projectTimelineToV1(response).supportedSkillIds,[11,12]);
+ assert.deepEqual(projectTimelineToV1(response).targetableSkillIds,[11]);
+ const clean=projectTimelineToV1({...response,skills:undefined});
+ assert.equal(clean.targetableSkillIds,undefined,
+  "POST cannot overwrite the last authenticated roster with an empty one");
+});

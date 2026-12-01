@@ -38,6 +38,9 @@ export function publicV2CombatState(
  delete state.mirrorRayQueue;
  // Request IDs are ledger secrets, not combat telemetry.
  for(const log of state.log??[])delete log.requestId;
+ // The complete chronicle may be serialized independently of the last
+ // 100 visible events; scrub it too or a spectator can read wallet receipts.
+ for(const log of state.narrativeHistory??[])delete log.requestId;
  delete state.trainingNpc; // NPC AI's frozen hidden spells are server-only
  // Only the authenticated owner has access to their own materialized stock,
  // cooldowns, chosen charge wallet and item-copy identifiers.

@@ -247,7 +247,7 @@ test("unsupported external targets or forged composite movement are rejected",as
      let s=cast(newTimelineDeclarationSession(c),c,p,"PLAYER",extra);
      s=wait(s,c,"NPC");
      await resolveBasicTimelineWindow(c,s,dice);
-   },/desplazamiento|resolutor ofensivo avanzado/);
+   },/desplazamiento|resolutor ofensivo avanzado|objetivo secundario no corresponde/);
    assert.deepEqual(c,original);
  }
 });

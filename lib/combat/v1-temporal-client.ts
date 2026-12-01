@@ -14,7 +14,7 @@ export type TimelineEncounterResponse={
  mode:"EXPERIMENTAL_V2";state:CombatState;
  viewerSide?:Side|"SPECTATOR";pvp?:boolean;
  timeline:SharedClockDisplay;
- skills?:Array<{id:number;name:string}>;
+ skills?:Array<{id:number;name:string;canTargetSecondary?:boolean}>;
  karma?:Partial<Record<Side,number>>;
  boostStats?:Array<{key:string;label:string}>;
  batches?:number;replayed?:boolean;
@@ -26,6 +26,7 @@ export type V1TemporalView={
  /** Approved timeline skill IDs returned by authenticated GET only.
   * Undefined on POST: preserve the last known catalog in the view. */
  supportedSkillIds?:number[];
+ targetableSkillIds?:number[];
  karma?:Partial<Record<Side,number>>;
  boostStats?:Array<{key:string;label:string}>;
 };
@@ -50,7 +51,10 @@ export function projectTimelineToV1(
    ...(response.boostStats?{boostStats:response.boostStats}:{}),
    ...(Array.isArray(response.skills)
      ?{supportedSkillIds:response.skills.map(skill=>skill.id)
-       .filter(id=>Number.isSafeInteger(id)&&id>0)}:{})};
+       .filter(id=>Number.isSafeInteger(id)&&id>0),
+       targetableSkillIds:response.skills.filter(skill=>
+         skill.canTargetSecondary===true&&Number.isSafeInteger(skill.id)&&skill.id>0)
+         .map(skill=>skill.id)}:{})};
 }
 export type V1ClientIntent=CombatCommand|{kind:"ADVANCE";requestId?:string};
 export type TimelineSubmittedIntent=Record<string,unknown>;

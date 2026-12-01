@@ -132,7 +132,11 @@ export function simulateV1TimelineTargetedBasicAttack(
  // A target destroyed by an earlier event, or one that moved beyond
  // the originally legal range, is a true miss at IMPACT, not a refund or
  // a combat-stalling range error.
- if(!target)return {eventId:event.id,logs:[{
+ // Even a vanished target cannot refund the basic spell's single mana.
+ // Its PA/time were already escrowed at declaration; missing at impact is
+ // a miss, never a transaction error or a no-cost magic retry.
+ const missedCost=attack.usesMagic===true?{manaSpent:{[owner]:1}}:{};
+ if(!target)return {eventId:event.id,...missedCost,logs:[{
    kind:"RESOLVE",tick:event.endsAtTick,by:owner,against:enemy,
    contact:false,damage:0,summary:"El objetivo secundario desapareció antes del impacto.",
  }]};
@@ -141,7 +145,7 @@ export function simulateV1TimelineTargetedBasicAttack(
  const to=Math.hypot(fieldPosition(actor).x-target.x,
    fieldPosition(actor).y-target.y);
  if(to>reach+1e-8&&!attack.planarMove)
-   return {eventId:event.id,logs:[{
+   return {eventId:event.id,...missedCost,logs:[{
      kind:"RESOLVE",tick:event.endsAtTick,by:owner,against:enemy,
      contact:false,damage:0,
      summary:actor.name+" no alcanzó a su objetivo, que se había alejado.",

@@ -174,3 +174,11 @@ test("V1 client receives secondary-target authorization only from authenticated 
  assert.equal(clean.targetableSkillIds,undefined,
   "POST cannot overwrite the last authenticated roster with an empty one");
 });
+
+test("original V1 UI measures selected mirror position and unlocks only vetted area skills",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const view=readFileSync(new URL("../app/combat/[id]/CombatEncounter.tsx",import.meta.url),"utf8");
+ assert.match(view,/enemyMirrors\.find\(c=>c\.id===selectedMirrorId\)\?\.fieldPosition/);
+ assert.match(view,/view\?\.targetableSkillIds\?\.includes\(preparedAreaSkill\.id\)===true/);
+ assert.match(view,/temporalTargetableSkillIds=\{view\?\.targetableSkillIds\}/);
+});

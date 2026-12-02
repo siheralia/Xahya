@@ -4,10 +4,12 @@ import {reservedTimelineTurnTicks} from "./timeline-tempo.ts";
  * authoritative world queue resolves its separate future impact.
  */
 import {defaultAttackSource,effectiveWeaponReachMeters,turnTicks,weaponForSource,
+ v1SecondaryProjectileAim,resolveV1SecondaryProjectileImpact,
  type CombatCommand,type CombatState,type CombatFighter,type Side,type Point} from "./turn-engine.ts";
 import type {AuthorizedTimelineEffect} from "./timeline-batch-resolver.ts";
 import type {ContinuousCombatTimeline,TimelineEvent} from "./action-timeline.ts";
-import {simulateBasicPhysicalTimelineHit} from "./timeline-basic-strike.ts";
+import {simulateBasicPhysicalTimelineHit,isolatePhysicalShadow} from "./timeline-basic-strike.ts";
+import {projectV1TargetedWorldDelta} from "./timeline-targeted-basic.ts";
 import {fieldPosition} from "./field-plane.ts";
 import {validateProjectileHeights} from "./physical-obstacles.ts";
 import type {PhysicalAttackSource} from "./turn-engine.ts";
@@ -22,14 +24,28 @@ const isPoint=(p:unknown):p is {x:number;y:number}=>{
    v.x>=0&&v.x<=1&&v.y>=0&&v.y<=1;
 };
 
+function secondaryProjectileTarget(combat:CombatState,owner:Side,attack:BasicProjectile):
+ {point:Point;center:Point}|undefined{
+ const enemy=sideOther(owner);
+ const summon=attack.targetSummonId?combat.summons?.find(s=>
+   s.id===attack.targetSummonId&&s.owner===enemy&&s.integrity>0):undefined;
+ const mirror=attack.targetConstructionId?combat.constructions?.find(c=>
+   c.id===attack.targetConstructionId&&c.owner===enemy&&
+   c.form==="MIRROR"&&c.mirror&&(c.durability??0)>0):undefined;
+ if(summon)return {point:summon.fieldPosition,center:{x:.5,y:.5}};
+ if(mirror)return {point:mirror.fieldPosition??fieldPosition(combat.actors[enemy]),
+   center:mirror.center};
+ return undefined;
+}
+
 export function physicalProjectileFlightTicks(
  combat:CombatState,owner:Side,attack:BasicProjectile,
-):{flightTicks:number;source:PhysicalAttackSource;weaponCopyId?:number}{
+ reservedTarget?:Point,reservedAimContact?:boolean,
+):{flightTicks:number;source:PhysicalAttackSource;weaponCopyId?:number;target:Point;aimContact?:boolean}{
  if(attack.kind!=="ATTACK"||attack.usesMagic===true||
    !(attack.rangedPhysical===true||attack.throwWeapon===true)||
    attack.planarMove!==undefined||attack.movementOrder!==undefined||
-   attack.targetSummonId!==undefined||
-   attack.targetConstructionId!==undefined||
+   attack.targetSummonId!==undefined&&attack.targetConstructionId!==undefined||
    attack.areaAngleDegrees!==undefined||
    !isPoint(attack.areaCenter)||
    !attack.projectileHeights||
@@ -50,7 +66,14 @@ export function physicalProjectileFlightTicks(
  const reach=effectiveWeaponReachMeters(combat.actors[owner],
    attack.throwWeapon===true,source);
  const from=fieldPosition(combat.actors[owner]);
- const to=fieldPosition(combat.actors[sideOther(owner)]);
+ const secondary=Boolean(attack.targetSummonId||attack.targetConstructionId);
+ const live=secondary?secondaryProjectileTarget(combat,owner,attack):undefined;
+ if(secondary&&(!reservedTarget&&!live||reservedTarget&&typeof reservedAimContact!=="boolean")||
+   !secondary&&reservedAimContact!==undefined)
+   throw new Error("El objetivo secundario del proyectil no está autorizado.");
+ const to=reservedTarget??live?.point??fieldPosition(combat.actors[sideOther(owner)]);
+ const aimContact=secondary?(reservedTarget?reservedAimContact:
+   v1SecondaryProjectileAim(attack,live!.center)):undefined;
  const horizontal=Math.hypot(to.x-from.x,to.y-from.y);
  if(!Number.isFinite(horizontal)||horizontal>reach+1e-8)
    throw new Error("El objetivo está fuera del alcance del proyectil.");
@@ -71,7 +94,8 @@ export function physicalProjectileFlightTicks(
  const flightTicks=Math.max(1,Math.ceil(distance/PROJECTILE_METERS_PER_TICK));
  if(!Number.isSafeInteger(flightTicks)||flightTicks>10000)
    throw new Error("El vuelo del proyectil excede el horizonte permitido.");
- return {flightTicks,source,
+ return {flightTicks,source,target:{...to},
+   ...(aimContact!==undefined?{aimContact}:{}),
    ...(weapon.characterItemId?{weaponCopyId:weapon.characterItemId}:{})};
 }
 
@@ -80,6 +104,8 @@ export function physicalProjectileFlightTicks(
 export type TimelineFlyingProjectile={
  id:string;owner:Side;launchTick:number;impactTick:number;
  flightTicks:number;origin:Point;target:Point;
+ /** Frozen hitbox aim for a secondary target, never recalculated mid-flight. */
+ aimContact?:boolean;
  /** Wind-up speed frozen at declaration, not recomputed at release. */
  reservedSpeedValue?:number;
  shooter:CombatFighter;command:BasicProjectile;
@@ -105,7 +131,8 @@ export function simulateTimelineProjectileLaunch(
  validation.actors[owner].positionMeters=event.projectileOrigin.x;
  validation.actors[other].fieldPosition={...event.projectileTarget};
  validation.actors[other].positionMeters=event.projectileTarget.x;
- const approved=physicalProjectileFlightTicks(validation,owner,command);
+ const approved=physicalProjectileFlightTicks(validation,owner,command,
+   event.projectileTarget,event.projectileAimContact);
  const item=weaponForSource(combat.actors[owner],approved.source);
  const preparation=reservedTimelineTurnTicks(combat.actors[owner],event,
    item?command.attackType:undefined);
@@ -119,6 +146,7 @@ export function simulateTimelineProjectileLaunch(
    ...(event.reservedSpeedValue!==undefined
      ?{reservedSpeedValue:event.reservedSpeedValue}:{}),
    origin:{...event.projectileOrigin},target:{...event.projectileTarget},
+   ...(approved.aimContact!==undefined?{aimContact:approved.aimContact}:{}),
    shooter:structuredClone(combat.actors[owner]),
    command:structuredClone(command),
  };
@@ -154,6 +182,8 @@ export function simulateAutonomousTimelineProjectile(
    projectile.impactTick-projectile.launchTick!==projectile.flightTicks)
    throw new Error("El proyectil fue alterado o ya ha impactado.");
  const owner=projectile.owner,target=sideOther(owner);
+ if(projectile.command.targetSummonId||projectile.command.targetConstructionId)
+   return simulateSecondaryImpact(combat,event,projectile,attackDice);
  const simulation=structuredClone(combat);
  simulation.actors[owner]=structuredClone(projectile.shooter);
  simulation.actors[owner].fieldPosition={...projectile.origin};
@@ -217,4 +247,61 @@ export function simulateAutonomousTimelineProjectile(
      tick:event.endsAtTick,by:owner,against:target,
      summary:"El proyectil de "+projectile.shooter.name+
        " pasó por la posición original del objetivo."}]}:{})};
+}
+
+/** The original V1 object formulas run in a disposable impact shadow.
+ * Its shooter and ballistic origin are frozen; only world targets/cover are live.
+ * A thrown copy is already detached in the authoritative state at release.
+ */
+function simulateSecondaryImpact(
+ combat:CombatState,event:TimelineEvent,p:TimelineFlyingProjectile,rolls:Dice,
+):AuthorizedTimelineEffect{
+ const owner=p.owner,command=p.command;
+ const live=secondaryProjectileTarget(combat,owner,command);
+ const radius=command.attackType==="BLUNT"?.17:command.attackType==="CUT"?.11:.07;
+ const present=!!live&&Math.hypot(live.point.x-p.target.x,live.point.y-p.target.y)<=radius+1e-8;
+ if(typeof p.aimContact!=="boolean"||!command.projectileHeights)
+   throw new Error("El proyectil secundario perdió su puntería reservada.");
+ const shadow=isolatePhysicalShadow(combat,owner,event.endsAtTick);
+ shadow.actors[owner]=structuredClone(p.shooter);
+ shadow.actors[owner].fieldPosition={...p.origin};
+ shadow.actors[owner].positionMeters=p.origin.x;
+ const source=command.attackSource??defaultAttackSource(p.shooter);
+ const weapon=weaponForSource(p.shooter,source);
+ if(!weapon||source!=="MAIN_HAND"&&source!=="OFF_HAND")
+   throw new Error("El proyectil secundario perdió su arma reservada.");
+ const attack={...command,attackSource:source};
+ if(command.throwWeapon){
+   const key=source==="MAIN_HAND"?"equippedWeapon":"offhandWeapon";
+   shadow.actors[owner][key]=undefined;
+   shadow.droppedWeapons??=[];
+   shadow.droppedWeapons.push({owner,slot:source,weapon:structuredClone(weapon),
+     fieldPosition:{...p.target},positionMeters:p.target.x});
+ }
+ const before=structuredClone(shadow);
+ resolveV1SecondaryProjectileImpact(shadow,owner,attack,rolls,{
+   from:p.origin,to:p.target,launchHeightMeters:command.projectileHeights.launchMeters,
+   impactHeightMeters:command.projectileHeights.impactMeters,
+   arcRiseMeters:command.projectileHeights.arcRiseMeters,
+ },p.aimContact,present);
+ let weaponWear=0,landing:Point|undefined;
+ if(command.throwWeapon){
+   const dropped=shadow.droppedWeapons?.findLast(d=>d.owner===owner&&
+     d.weapon.characterItemId===weapon.characterItemId);
+   if(!dropped?.fieldPosition)throw new Error("El arma secundaria arrojada no llegó al suelo.");
+   weaponWear=Math.max(0,(weapon.durability??100)-(dropped.weapon.durability??100));
+   landing={...dropped.fieldPosition};
+   // Ground-copy wear/landing is committed by the autonomous projectile receipt,
+   // not by the generic equipped-item patch.
+   shadow.droppedWeapons=structuredClone(before.droppedWeapons);
+ }
+ const delta=projectV1TargetedWorldDelta(before,event,shadow,attack,0);
+ if(Object.values(delta.hpDamage??{}).some(n=>n>0)||
+   Object.keys(delta.positionDelta??{}).length||
+   (delta.equipmentWear?.length??0)>0)
+   throw new Error("El proyectil físico secundario alteró directamente a un combatiente.");
+ const {physicalStrokes:discard,resetPhysicalStrokes:discardReset,...safe}=delta;
+ void discard;void discardReset;
+ return {...safe,projectilesImpacted:[{id:p.id,owner,weaponWear,
+   ...(landing?{landing}:{})}]};
 }

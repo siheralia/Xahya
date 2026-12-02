@@ -11,7 +11,7 @@ import { COMBAT_NARRATIVE_VERSION, narrateCombat } from "./narration.ts";
 import { racialDamageFactor, type DamageTakenFactors } from "./innate-traits.ts";
 import { executeMicroEvent, emptyMicroState, validateEffectContainers, type EffectContainer, type MicroState } from "../effects/micro-modules.ts";
 import {calculateModularVariableResistance} from "../effects/legacy-modular-shadow.ts";
-import {resolveApprovedSupportActivation} from "./approved-support-activation.ts";
+import {resolveApprovedSupportActivation,resolveV1NumericSupport} from "./approved-support-activation.ts";
 import {validateConstructionPlacement,resolveConstructionForm,constructionInAreaFootprint,firstMirrorAlongMagicRay,type CombatConstruction} from "./constructs.ts";
 import { BASIC_MAGIC_AREA_RADIUS, BASIC_MAGIC_RANGE_METERS, guessedMagicCenter, magicImpactZone, validArenaPoint } from "./magic-area.ts";
 import {attackAreaHits,validateAreaDirection,isOrientedCombatArea,AREA_CANVAS_METERS,type CombatAttackArea} from "./skill-area.ts";
@@ -3108,9 +3108,9 @@ export function applyResolvedCombatSkill(
    bonuses=resolved.bonuses;
    statuses=resolved.statuses;
   }else{
-   const old=actor.hp;
-   actor.hp=Math.min(actor.maxHp,Math.max(0,actor.hp+plan.healing));
-   healed=actor.hp-old;
+   const resolved=resolveV1NumericSupport(plan,actor);
+   actor.hp=resolved.hp;
+   healed=resolved.healed;
   }
   next.skillBonuses??=[];
   for(const bonus of bonuses){

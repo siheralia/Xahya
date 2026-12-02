@@ -9,6 +9,7 @@ import {
   type CombatCommand,type CombatFighter,type CombatState,type PhysicalAttackSource,type Side,
 } from "./turn-engine.ts";
 import type {CombatSkillPlan} from "./skill-casting.ts";
+import {isTimelineNumericSupport} from "./approved-support-activation.ts";
 import type {ApprovedTemporalKarma} from "./timeline-karma-approval.ts";
 import {offhandArmorShield} from "../items/combat-wearables.ts";
 import {fieldPosition,fieldDistance,validatePlanarMove} from "./field-plane.ts";
@@ -247,6 +248,10 @@ export function compileCombatTimelineIntent(
     const plan=context.approvedSkill;
     if(!plan||plan.id!==command.skillId)
       throw new Error("La habilidad no tiene una aprobación de combate válida.");
+    if(plan.category==="SUPPORT"&&(!plan.approvedActivation&&!isTimelineNumericSupport(plan)||
+      Object.entries(command).some(([key,value])=>value!==undefined&&
+        !["kind","skillId","requestId"].includes(key))))
+      throw new Error("El soporte modular personal o clásico no admite objetivos ni movimiento.");
     if(plan.category==="OFFENSE"){
       if(!plan.attackType)throw new Error("Habilidad de ataque sin tipo.");
       if(command.targetSummonId||command.targetConstructionId){

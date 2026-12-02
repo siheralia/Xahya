@@ -770,6 +770,20 @@ function finishCompositeStep(state:CombatState,by:Side,vector:Point){
   moveMeters:Math.round(Math.hypot(vector.x,vector.y)*100)/100,fieldPosition:{...fieldPosition(fighter)},
   summary:fighter.name+" se desplazó "+Math.hypot(vector.x,vector.y).toFixed(2)+" m como parte de su acción"});
 }
+/** A paid shared-clock MOVE stops at newly encountered cover instead of
+ * throwing at its completion. Historical V1 commands still reject blocked paths. */
+function resolveV1MoveVector(state:CombatState,from:Point,vector:Point):{vector:Point;blockedBy?:string}{
+ const to={x:from.x+vector.x,y:from.y+vector.y};
+ if(state.timelineMode!=="SCHEDULED"){
+  assertMovementClear(state.constructions,from,to);
+  return {vector};
+ }
+ const hit=blockingMovement(state.constructions,from,to);
+ if(!hit)return {vector};
+ const length=Math.hypot(vector.x,vector.y);
+ const factor=length>0?Math.max(0,hit.t-1e-4/length):0;
+ return {vector:{x:vector.x*factor,y:vector.y*factor},blockedBy:hit.block.label};
+}
 /** Involuntary knockback must update the same 2D ground position shown in
  * the horizontal panel. On legacy one-dimensional encounters this reduces
  * exactly to the old signed X movement. */
@@ -2530,13 +2544,15 @@ export function applyCombatCommand(original: CombatState, by: Side, command: Com
       if(Math.abs(Math.hypot(intended.x,intended.y)-command.meters)>0.02)
         throw new Error("Los metros no coinciden con el trazo dibujado.");
       const start=fieldPosition(fighter);
-      assertMovementClear(state.constructions,start,{x:start.x+vector.x,y:start.y+vector.y});
-      moveFighterOnField(fighter,vector);clearPhysicalStrokes(state,by);
+      const movement=resolveV1MoveVector(state,start,vector);
+      moveFighterOnField(fighter,movement.vector);clearPhysicalStrokes(state,by);
       spend(state,fighter,turnTicks(fighter));
       state.tick=Math.max(state.tick,actionClockTick(state,fighter));
-      addLog(state,{kind:"MOVE",tick:state.tick,by,movementDirection:"VECTOR",moveMeters:command.meters,
+      addLog(state,{kind:"MOVE",tick:state.tick,by,movementDirection:"VECTOR",moveMeters:movement.blockedBy?Math.hypot(movement.vector.x,movement.vector.y):command.meters,
         fieldPosition:{...fieldPosition(fighter)},
-        summary:fighter.name+" se desplazó "+command.meters.toFixed(2)+" m en el plano horizontal"});
+        summary:movement.blockedBy
+          ?fighter.name+" se detuvo ante "+movement.blockedBy
+          :fighter.name+" se desplazó "+command.meters.toFixed(2)+" m en el plano horizontal"});
       advanceRoundIfComplete(state);return state;
     }
     const dropped=activeDroppedWeapon(state,by,command.weaponSlot);
@@ -2551,9 +2567,8 @@ export function applyCombatCommand(original: CombatState, by: Side, command: Com
     const vector=distortChaosMove(state,by,direction==="WEAPON"&&dropped
       ?vectorTowardDroppedWeapon(fighter,dropped,command.meters)
       :{x:sign*magnitude,y:0});
-    assertMovementClear(state.constructions,start,
-      {x:start.x+vector.x,y:start.y+vector.y});
-    moveFighterOnField(fighter,vector);
+    const movement=resolveV1MoveVector(state,start,vector);
+    moveFighterOnField(fighter,movement.vector);
     let recoveredWeapon:string|undefined;
     if(direction==="WEAPON"&&dropped&&droppedWeaponDistance(fighter,dropped)<0.2&&restoreWeapon(state,dropped)){
       recoveredWeapon=dropped.weapon.name;
@@ -2561,8 +2576,10 @@ export function applyCombatCommand(original: CombatState, by: Side, command: Com
     if(magnitude!==0)clearPhysicalStrokes(state,by);
     spend(state,fighter,turnTicks(fighter));
     state.tick = Math.max(state.tick,actionClockTick(state,fighter));
-    addLog(state,{kind:"MOVE",tick:state.tick,by,movementDirection:direction,moveMeters:command.meters,
-      summary:recoveredWeapon?fighter.name+" recuperó "+recoveredWeapon+" tras desplazarse":fighter.name+" se desplazó "+command.meters+" m ("+direction+")"});
+    addLog(state,{kind:"MOVE",tick:state.tick,by,movementDirection:direction,moveMeters:movement.blockedBy?Math.hypot(movement.vector.x,movement.vector.y):command.meters,
+      summary:recoveredWeapon?fighter.name+" recuperó "+recoveredWeapon+" tras desplazarse":
+        movement.blockedBy?fighter.name+" se detuvo ante "+movement.blockedBy:
+        fighter.name+" se desplazó "+command.meters+" m ("+direction+")"});
   } else if (command.kind === "WAIT") {
     if(state.timelineMode!=="SCHEDULED"){
       fighter.spentTicks = LIMIT;

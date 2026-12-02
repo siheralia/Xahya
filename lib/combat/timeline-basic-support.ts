@@ -1,9 +1,9 @@
 import {reservedTimelineTurnTicks} from "./timeline-tempo.ts";
 /**
- * Strict V2 adapter for trusted, approved COMPOSED support skills.
+ * Shared-clock adapter for approved modular and numeric V1 support skills.
  *
- * Accepts ONLY self-targeted modular plans compiled by the server's existing
- * review/activation allowlist. Executes the approved graph on one immutable
+ * Accepts self-targeted support plans compiled by the server. Executes the
+ * approved graph or the original V1 numeric formula on one immutable
  * pre-impact fighter snapshot; the atomic batch applies HP healing, flat
  * bonuses, personal statuses, mana and cooldowns at the completion tick.
  *
@@ -11,7 +11,7 @@ import {reservedTimelineTurnTicks} from "./timeline-tempo.ts";
  * their dedicated timed mechanics and cannot enter through this adapter.
  */
 import {type CombatState,type CombatCommand} from "./turn-engine.ts";
-import {resolveApprovedSupportActivation} from "./approved-support-activation.ts";
+import {resolveApprovedSupportActivation,resolveV1NumericSupport,isTimelineNumericSupport} from "./approved-support-activation.ts";
 import type {CombatSkillPlan} from "./skill-casting.ts";
 import type {ContinuousCombatTimeline,TimelineEvent} from "./action-timeline.ts";
 import {timelineRoundOf} from "./action-timeline.ts";
@@ -30,8 +30,8 @@ export function simulateApprovedTimelineSupport(
    event.paidAp!==1||event.durationTicks!==reservedTimelineTurnTicks(combat.actors[event.owner],event))
    throw new Error("El soporte no está autorizado para ejecutarse en este tick.");
  if(command.kind!=="CAST_SKILL"||command.skillId!==plan?.id||
-   plan.category!=="SUPPORT"||!plan.approvedActivation||
-   !Number.isSafeInteger(plan.cost)||plan.cost<1||
+   plan.category!=="SUPPORT"||(!plan.approvedActivation&&!isTimelineNumericSupport(plan))||
+   !Number.isSafeInteger(plan.cost)||plan.cost<0||plan.approvedActivation&&plan.cost<1||
    Object.entries(command).some(([key,value])=>
      value!==undefined&&!allowedCommandKeys.has(key)))
    throw new Error("La habilidad necesita un soporte modular personal revisado.");
@@ -44,8 +44,10 @@ export function simulateApprovedTimelineSupport(
  const cooldown=combat.skillCooldowns?.[owner]?.[String(plan.id)]??0;
  if(cooldown===-1||cooldown>round)
    throw new Error("La habilidad se encuentra en enfriamiento.");
- const result=resolveApprovedSupportActivation(plan.approvedActivation,fighter,owner);
- const duration=plan.approvedActivation.durationTurns;
+ const result=plan.approvedActivation
+   ?resolveApprovedSupportActivation(plan.approvedActivation,fighter,owner)
+   :resolveV1NumericSupport(plan,fighter);
+ const duration=plan.approvedActivation?.durationTurns??plan.durationTurns;
  if((result.bonuses.length||result.statuses.length)&&
    (!Number.isSafeInteger(duration)||duration<1||duration>20))
    throw new Error("Las mejoras requieren duración de rondas válida.");

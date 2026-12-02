@@ -18,7 +18,7 @@ import {applySummonStatus,expireSummonStatuses,reconcileSummonStatusStat,
 import {spendCombatCharges,creditCombatCharge} from "./charge-pools.ts";
 import type {CombatBuffStat} from "./skill-casting.ts";
 import type {CombatConstruction} from "./constructs.ts";
-import {assertMovementClear,measuredBlock} from "./physical-obstacles.ts";
+import {blockingMovement,measuredBlock} from "./physical-obstacles.ts";
 import type {CombatSummon} from "./summons.ts";
 import {upkeepTimelineSummonsAtRound} from "./timeline-summon-world.ts";
 import {applyResolvedKarmaBoost,applyWeaponSelfRepairAtRoundStart,clearKarmaBoostsAtCombatEnd} from "./turn-engine.ts";
@@ -42,7 +42,7 @@ export type AuthorizedTimelineEffect={
   /** Launch stores an independent frozen projectile, no immediate damage. */
   projectilesLaunched?:TimelineFlyingProjectile[];
   /** Impact consumes one launched projectile, with optional wear on its copy. */
-  projectilesImpacted?:Array<{id:string;owner:Side;weaponWear:number}>;
+  projectilesImpacted?:Array<{id:string;owner:Side;weaponWear:number;landing?:Point}>;
   /** A thrown equipped copy lands at impact, preserving approved wear. */
   weaponThrows?:Array<{owner:Side;characterItemId:number;
     slot:"MAIN_HAND"|"OFF_HAND";landing:Point}>;
@@ -160,17 +160,23 @@ export function prepareTimelineImpactSnapshot(
        y:event.evasionVector.y*fraction};
      if(Math.hypot(move.x,move.y)<1e-9)continue;
      const fighter=state.actors[event.owner],from=fieldPosition(fighter);
-     assertMovementClear(state.constructions,from,
+     // A wall may have materialized after the valid dodge was declared.
+     // Reuse V1 knockback geometry: stop just before it, without rolling back
+     // the whole encounter or granting extra movement/PA.
+     const collision=blockingMovement(state.constructions,from,
        {x:from.x+move.x,y:from.y+move.y});
-     moveFighterOnField(fighter,move);
+     const length=Math.hypot(move.x,move.y);
+     const factor=collision?Math.max(0,collision.t-1e-4/length):1;
+     const actual={x:move.x*factor,y:move.y*factor};
+     moveFighterOnField(fighter,actual);
      if(state.physicalPathEnd)delete state.physicalPathEnd[event.owner];
      if(state.physicalPathEnds)delete state.physicalPathEnds[event.owner];
      state.narrativeHistory??=[...state.log];
      const entry:CombatLog={kind:"POSITION",tick,by:event.owner,
-       moveMeters:Math.round(Math.hypot(move.x,move.y)*100)/100,
+       moveMeters:Math.round(Math.hypot(actual.x,actual.y)*100)/100,
        fieldPosition:{...fieldPosition(fighter)},
-       summary:fighter.name+" avanzó "+Math.hypot(move.x,move.y).toFixed(2)+
-         " m durante su ventana de esquiva."};
+       summary:fighter.name+" avanzó "+Math.hypot(actual.x,actual.y).toFixed(2)+
+         " m durante su ventana de esquiva"+(collision?" y se detuvo ante "+collision.block.label:".")};
      state.log.push(entry);state.narrativeHistory.push(entry);
    }
    previousMotionTick=tick;
@@ -572,6 +578,7 @@ export function commitAuthorizedTimelineBatch(
        launch.flightTicks!==event.projectileFlightTicks||
        JSON.stringify(launch.origin)!==JSON.stringify(event.projectileOrigin)||
        JSON.stringify(launch.target)!==JSON.stringify(event.projectileTarget)||
+       launch.aimContact!==event.projectileAimContact||
        !launch.command||launch.command.kind!=="ATTACK"||
        launch.command.usesMagic===true||
        !launch.shooter||launches.some(p=>p.id===launch.id)||
@@ -584,7 +591,7 @@ export function commitAuthorizedTimelineBatch(
      start.actors[other].fieldPosition={...launch.target};
      start.actors[other].positionMeters=launch.target.x;
      const approved=physicalProjectileFlightTicks(start,launch.owner,
-       launch.command);
+       launch.command,launch.target,launch.aimContact);
      const selected=weaponForSource(snapshot.actors[launch.owner],approved.source);
      if(approved.flightTicks!==launch.flightTicks||
        event.durationTicks!==reservedTimelineTurnTicks(snapshot.actors[launch.owner],event,
@@ -605,6 +612,7 @@ export function commitAuthorizedTimelineBatch(
        projectile.impactTick!==batch.atTick||
        !Number.isSafeInteger(impact.weaponWear)||impact.weaponWear<0||
        impact.weaponWear>100000||
+       impact.landing!==undefined&&(!projectile.command.throwWeapon||!validPosition(impact.landing))||
        impacts.some(x=>x.id===impact.id))
        throw new Error("Impacto temporal de proyectil duplicado o adulterado.");
      impacts.push(impact);
@@ -854,7 +862,8 @@ export function commitAuthorizedTimelineBatch(
      next.droppedWeapons??=[];
      next.droppedWeapons.push({owner:impact.owner,slot,
        weapon:{...copy,durability},
-       fieldPosition:{...projectile.target},positionMeters:projectile.target.x});
+       fieldPosition:{...(impact.landing??projectile.target)},
+       positionMeters:(impact.landing??projectile.target).x});
    }else if(impact.weaponWear!==0)
      throw new Error("Un disparo normal no puede dejar arma en el suelo.");
  }
@@ -886,7 +895,8 @@ export function commitAuthorizedTimelineBatch(
  for(const side of SIDES){
    const delta=moved[side],fighter=next.actors[side];
    if(delta.x!==0||delta.y!==0){
-     const current=fieldPosition(original.actors[side]);
+     // Apply the impact displacement to the already advanced dodge position.
+     const current=fieldPosition(fighter);
      const to={x:current.x+delta.x,y:current.y+delta.y};
      if(!validPosition(to))throw new Error("Posición resultante inválida.");
      fighter.fieldPosition=to;

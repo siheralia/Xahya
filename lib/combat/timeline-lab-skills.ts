@@ -6,6 +6,7 @@
  * available combat skills that V1 would authorize may enter the V2 clock.
  */
 import {db} from "../db";
+import {isTimelineNumericSupport} from "./approved-support-activation.ts";
 import {compileCombatSkill,type CombatSkillPlan} from "./skill-casting.ts";
 import {readModularCutover} from "../effects/modular-cutover-registry";
 import {meetsEffectRequirements} from "../skills/effect-requirements";
@@ -18,7 +19,7 @@ export type LabSkillSummary={
 };
 const eligible=(plan:CombatSkillPlan)=>
  plan.category==="OFFENSE"||
- plan.category==="SUPPORT"&&!!plan.approvedActivation||
+ plan.category==="SUPPORT"&&(!!plan.approvedActivation||isTimelineNumericSupport(plan))||
  plan.category==="SUMMON"&&!!plan.summons?.length||
  plan.category==="CONSTRUCTION"&&!!plan.construction||
  plan.category==="FUSION"&&!!plan.fusion||

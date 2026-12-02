@@ -11,7 +11,7 @@ import { COMBAT_NARRATIVE_VERSION, narrateCombat } from "./narration.ts";
 import { racialDamageFactor, type DamageTakenFactors } from "./innate-traits.ts";
 import { executeMicroEvent, emptyMicroState, validateEffectContainers, type EffectContainer, type MicroState } from "../effects/micro-modules.ts";
 import {calculateModularVariableResistance} from "../effects/legacy-modular-shadow.ts";
-import {resolveApprovedSupportActivation} from "./approved-support-activation.ts";
+import {resolveApprovedSupportActivation,resolveV1NumericSupport} from "./approved-support-activation.ts";
 import {validateConstructionPlacement,resolveConstructionForm,constructionInAreaFootprint,firstMirrorAlongMagicRay,type CombatConstruction} from "./constructs.ts";
 import { BASIC_MAGIC_AREA_RADIUS, BASIC_MAGIC_RANGE_METERS, guessedMagicCenter, magicImpactZone, validArenaPoint } from "./magic-area.ts";
 import {attackAreaHits,validateAreaDirection,isOrientedCombatArea,AREA_CANVAS_METERS,type CombatAttackArea} from "./skill-area.ts";
@@ -31,7 +31,7 @@ import {reconcileWearableStatBonuses} from "./wearable-stat-bonus.ts";
 import {equipmentStatLabel} from "./equipment-feedback.ts";
 import {reconcileEquipmentDerived,type EquipmentDerivedReplay} from "./equipment-derived-replay.ts";
 import type {TimelineFlyingProjectile} from "./timeline-projectile-flight.ts";
-import {assertMovementClear,blockingMovement,coversAlongStroke,coversAlongProjectileFlight,validateProjectileHeights,measuredBlock,validatePhysicalCollider} from "./physical-obstacles.ts";
+import {assertMovementClear,blockingMovement,coversAlongStroke,coversAlongProjectileFlight,validateProjectileHeights,measuredBlock,validatePhysicalCollider,type MeasuredProjectileFlight,type SolidIntersection} from "./physical-obstacles.ts";
 import {fieldDistance,fieldPosition,moveFighterOnField,pointFromFieldView,
  validatePlanarMove} from "./field-plane.ts";
 
@@ -770,6 +770,20 @@ function finishCompositeStep(state:CombatState,by:Side,vector:Point){
   moveMeters:Math.round(Math.hypot(vector.x,vector.y)*100)/100,fieldPosition:{...fieldPosition(fighter)},
   summary:fighter.name+" se desplazó "+Math.hypot(vector.x,vector.y).toFixed(2)+" m como parte de su acción"});
 }
+/** A paid shared-clock MOVE stops at newly encountered cover instead of
+ * throwing at its completion. Historical V1 commands still reject blocked paths. */
+function resolveV1MoveVector(state:CombatState,from:Point,vector:Point):{vector:Point;blockedBy?:string}{
+ const to={x:from.x+vector.x,y:from.y+vector.y};
+ if(state.timelineMode!=="SCHEDULED"){
+  assertMovementClear(state.constructions,from,to);
+  return {vector};
+ }
+ const hit=blockingMovement(state.constructions,from,to);
+ if(!hit)return {vector};
+ const length=Math.hypot(vector.x,vector.y);
+ const factor=length>0?Math.max(0,hit.t-1e-4/length):0;
+ return {vector:{x:vector.x*factor,y:vector.y*factor},blockedBy:hit.block.label};
+}
 /** Involuntary knockback must update the same 2D ground position shown in
  * the horizontal panel. On legacy one-dimensional encounters this reduces
  * exactly to the old signed X movement. */
@@ -1406,11 +1420,50 @@ export function knockbackMeters(force: number, resistance: number, massKg = mass
  * mirrors do not dodge or spend reaction PA; physical hits break them and
  * magical hits reflect the configured portion to the attacking caster.
  */
+/** Shared V1 pressure/durability accounting for all measured physical cover. */
+function wearV1PhysicalCovers(state:CombatState,by:Side,covers:SolidIntersection[],pressure:number){
+ let remainingPressure=pressure;
+ let lastCover:CombatConstruction|undefined;
+ let physicalCoverLabel:string|undefined;
+ // Every measured cover consumes only what survived earlier covers.
+ // If a fragile wall breaks, the residual can strike the next wall
+ // before any damage reaches the character behind it.
+ for(const {block:wall} of covers){
+   if(remainingPressure<=0)break;
+   const durability=wall.durability??0;
+   const wear=Math.min(durability,remainingPressure);
+   if(wear<=0)continue;
+   wall.durability=Math.max(0,durability-wear);
+   wall.hitCount=(wall.hitCount??0)+1;
+   physicalCoverLabel??=wall.label;
+   lastCover=wall;
+   remainingPressure-=wear;
+   if(wall.durability===0)
+     state.constructions=state.constructions?.filter(c=>c.id!==wall.id);
+   addLog(state,{kind:"CONSTRUCTION",tick:state.tick,by,
+     against:wall.owner,constructionId:wall.id,damage:wear,contact:true,
+     summary:wall.durability===0
+       ?wall.label+" se rompió al interceptar la trayectoria del ataque."
+       :wall.label+" interceptó el ataque físico y recibió "+wear+" de desgaste."});
+ }
+ return {remainingPressure,lastCover,label:physicalCoverLabel};
+}
+type SecondaryProjectileContact={contact:boolean;penetration:number};
+/** Same V1 secondary hitbox geometry, frozen before wind-up. */
+export function v1SecondaryProjectileAim(
+ command:Extract<CombatCommand,{kind:"ATTACK"}>,center:Point,
+):boolean{
+ const radius=command.attackType==="BLUNT"?.17:command.attackType==="CUT"?.11:.07;
+ return validArenaPoint(command.areaCenter)&&
+   Math.hypot(command.areaCenter.x-center.x,command.areaCenter.y-center.y)<=radius;
+}
+
 function resolveTargetedMirrorAttack(
  state:CombatState,by:Side,command:Extract<CombatCommand,{kind:"ATTACK"}>,
  mirror:CombatConstruction,rolls:{hit:number;critical:number;defense:number},
  skill?:{id:number;name:string;damageMultiplier:number;finalMultiplier:number},
  skillArea?:CombatAttackArea,
+ projectile?:SecondaryProjectileContact,
 ){
  const actor=state.actors[by];
  const magic=command.usesMagic===true;
@@ -1418,15 +1471,16 @@ function resolveTargetedMirrorAttack(
  const points=command.trajectory?.length?command.trajectory:[{x:0.1,y:0.5},{x:0.9,y:0.5}];
  const radius=magic?BASIC_MAGIC_AREA_RADIUS:
   command.attackType==="BLUNT"?0.17:command.attackType==="CUT"?0.11:0.07;
- const contact=magic||ranged||skillArea
+ const contact=projectile?.contact??(magic||ranged||skillArea
   ?validArenaPoint(command.areaCenter)&&(skillArea
     ?attackAreaHits(command.areaCenter,mirror.center,skillArea,command.areaAngleDegrees)
     :Math.hypot(command.areaCenter.x-mirror.center.x,command.areaCenter.y-mirror.center.y)<=radius)
-  :geometricContact(command.attackType,points,mirror.center);
+  :geometricContact(command.attackType,points,mirror.center));
  const power=magic?actor.magicAttack:actor.physicalAttack;
  const critical=contact&&rolls.critical<clamp(0.05+actor.critical/(actor.critical+100)*0.20,0.05,0.25);
- const damage=contact?Math.max(1,Math.round(Math.max(0,power)*(skill?.damageMultiplier??1)
+ const rawDamage=contact?Math.max(1,Math.round(Math.max(0,power)*(skill?.damageMultiplier??1)
   *(skill?.finalMultiplier??1)*(critical?1.5:1))):0;
+ const damage=projectile?Math.max(0,Math.round(rawDamage*projectile.penetration)):rawDamage;
  state.tick=Math.max(state.tick,actionClockTick(state,actor));
  addLog(state,{kind:"ATTACK",tick:state.tick,by,against:mirror.owner,
   attackType:command.attackType,usesMagic:magic,rangedPhysical:ranged,
@@ -1502,6 +1556,7 @@ function resolveTargetedSummonAttack(
  summon:CombatSummon,rolls:{hit:number;critical:number;defense:number},
  skill?:{id:number;name:string;damageMultiplier:number;finalMultiplier:number},
  skillArea?:CombatAttackArea,
+ projectile?:SecondaryProjectileContact,
 ){
  validateRoll(rolls.hit);validateRoll(rolls.critical);
  const attacker=state.actors[by],magic=command.usesMagic===true;
@@ -1510,11 +1565,11 @@ function resolveTargetedSummonAttack(
  const radius=magic?BASIC_MAGIC_AREA_RADIUS:
    command.attackType==="BLUNT"?0.17:command.attackType==="CUT"?0.11:0.07;
  const center={x:0.5,y:0.5};
- const contact=magic||ranged||skillArea
+ const contact=projectile?.contact??(magic||ranged||skillArea
    ?validArenaPoint(command.areaCenter)&&
      (skillArea?attackAreaHits(command.areaCenter,center,skillArea,command.areaAngleDegrees):
      Math.hypot(command.areaCenter.x-center.x,command.areaCenter.y-center.y)<=radius)
-   :geometricContact(command.attackType,points,center);
+   :geometricContact(command.attackType,points,center));
  let damage=0;
  if(contact){
    const power=magic?attacker.magicAttack:attacker.physicalAttack;
@@ -1525,6 +1580,7 @@ function resolveTargetedSummonAttack(
    damage=Math.max(1,Math.round(power*(skill?.damageMultiplier??1)*(critical?1.5:1)*factor-
      defense*0.75));
    damage=Math.max(1,Math.round(damage*(skill?.finalMultiplier??1)));
+   if(projectile)damage=Math.max(0,Math.round(damage*projectile.penetration));
    summon.integrity=Math.max(0,summon.integrity-damage);
    summon.hitCount++;
    if(summon.integrity<=0||summon.hitCount>=summon.hitLimit){
@@ -1540,6 +1596,61 @@ function resolveTargetedSummonAttack(
    summary:contact?attacker.name+" golpeó a "+summon.label+" ("+damage+" de integridad).":
      attacker.name+" falló el ataque dirigido a "+summon.label+"."});
 }
+/** Server-only V1 impact on a secondary target after a measured flight.
+ * The caller owns launch validation/PA and the detached inventory copy.
+ * A missing/moved target cannot erase an already airborne physical shot.
+ */
+export function resolveV1SecondaryProjectileImpact(
+ state:CombatState,by:Side,command:Extract<CombatCommand,{kind:"ATTACK"}>,
+ rolls:{hit:number;critical:number;defense:number},flight:MeasuredProjectileFlight,
+ aimed:boolean,targetPresent:boolean,
+):void{
+ const enemy=other(by),actor=state.actors[by];
+ const summon=command.targetSummonId?state.summons?.find(s=>
+   s.id===command.targetSummonId&&s.owner===enemy&&s.integrity>0):undefined;
+ const mirror=command.targetConstructionId?state.constructions?.find(c=>
+   c.id===command.targetConstructionId&&c.owner===enemy&&
+   c.form==="MIRROR"&&c.mirror&&(c.durability??0)>0):undefined;
+ if(command.usesMagic||!(command.rangedPhysical||command.throwWeapon)||
+   Boolean(command.targetSummonId)===Boolean(command.targetConstructionId))
+   throw new Error("Impacto secundario físico inválido.");
+ validateRoll(rolls.hit);validateRoll(rolls.critical);
+ const pressure=Math.max(1,Math.round(Math.max(0,actor.physicalAttack)));
+ const covers=aimed?coversAlongProjectileFlight(state.constructions,flight):[];
+ const {remainingPressure,lastCover}=wearV1PhysicalCovers(state,by,covers,pressure);
+ if(command.throwWeapon&&remainingPressure<pressure){
+   const slot=command.attackSource??defaultAttackSource(actor);
+   const dropped=state.droppedWeapons?.findLast(d=>d.owner===by&&d.slot===slot);
+   const weapon=dropped?.weapon;
+   if(weapon&&combatWeaponOperational(weapon)){
+     const previous=weapon.durability??100;
+     const wear=meleeWeaponWearFromCover(pressure,pressure-remainingPressure,
+       weapon.materialPhysicalResistance);
+     const next=Math.max(0,previous-wear);
+     if(wear>0){
+       weapon.durability=next;
+       addLog(state,{kind:"WEAPON_WEAR",tick:state.tick,by,
+         weaponName:weapon.name,weaponIntegrity:next,damage:previous-next,
+         summary:weapon.name+" perdió "+(previous-next)+" de durabilidad al ser arrojada contra barreras físicas."});
+       if(previous>0&&next===0)addLog(state,{kind:"WEAPON_BREAK",tick:state.tick,by,
+         weaponName:weapon.name,weaponIntegrity:0,
+         summary:actor.name+" rompió "+weapon.name+" al arrojarla contra un obstáculo."});
+     }
+   }
+   if(remainingPressure===0&&dropped&&lastCover?.fieldPosition){
+     dropped.fieldPosition={...lastCover.fieldPosition};
+     dropped.positionMeters=lastCover.fieldPosition.x;
+   }
+ }
+ const hit={contact:aimed&&targetPresent&&remainingPressure>0,
+   penetration:remainingPressure/pressure};
+ if(summon)resolveTargetedSummonAttack(state,by,command,summon,rolls,undefined,undefined,hit);
+ else if(mirror)resolveTargetedMirrorAttack(state,by,command,mirror,rolls,undefined,undefined,hit);
+ else addLog(state,{kind:"RESOLVE",tick:state.tick,by,against:enemy,
+   summonId:command.targetSummonId,constructionId:command.targetConstructionId,
+   contact:false,damage:0,summary:"El proyectil llegó, pero su objetivo secundario ya no existía."});
+}
+
 /** Legacy encounters persisted one shared integrity gauge that belonged to
  * main hand (offhand if main was empty). Carry that previous wear into the
  * per-weapon snapshot exactly once; never copy offhand wear onto main in new
@@ -2069,29 +2180,8 @@ export function applyCombatCommand(original: CombatState, by: Side, command: Com
           ?impactPower
           :Math.max(0,power)*(skill?.damageMultiplier??1)*(skill?.finalMultiplier??1);
         const pressure=Math.max(1,Math.round(contactPower));
-        let remainingPressure=pressure;
-        let lastCover:typeof covers[number]["block"]|undefined;
-        // Every measured cover consumes only what survived earlier covers.
-        // If a fragile wall breaks, the residual can strike the next wall
-        // before any damage reaches the character behind it.
-        for(const {block:wall} of covers){
-          if(remainingPressure<=0)break;
-          const durability=wall.durability??0;
-          const wear=Math.min(durability,remainingPressure);
-          if(wear<=0)continue;
-          wall.durability=Math.max(0,durability-wear);
-          wall.hitCount=(wall.hitCount??0)+1;
-          physicalCoverLabel??=wall.label;
-          lastCover=wall;
-          remainingPressure-=wear;
-          if(wall.durability===0)
-            state.constructions=state.constructions?.filter(c=>c.id!==wall.id);
-          addLog(state,{kind:"CONSTRUCTION",tick:state.tick,by:pending.by,
-            against:wall.owner,constructionId:wall.id,damage:wear,contact:true,
-            summary:wall.durability===0
-              ?wall.label+" se rompió al interceptar la trayectoria del ataque."
-              :wall.label+" interceptó el ataque físico y recibió "+wear+" de desgaste."});
-        }
+        const {remainingPressure,lastCover,label}=wearV1PhysicalCovers(state,pending.by,covers,pressure);
+        physicalCoverLabel??=label;
         // One melee weapon owns one contact-wear event for the entire strike,
         // not one per wall. The weapon must have physically struck a measured
         // BLOCK. Ranged bows do not touch their arrows' obstructions, and
@@ -2454,13 +2544,15 @@ export function applyCombatCommand(original: CombatState, by: Side, command: Com
       if(Math.abs(Math.hypot(intended.x,intended.y)-command.meters)>0.02)
         throw new Error("Los metros no coinciden con el trazo dibujado.");
       const start=fieldPosition(fighter);
-      assertMovementClear(state.constructions,start,{x:start.x+vector.x,y:start.y+vector.y});
-      moveFighterOnField(fighter,vector);clearPhysicalStrokes(state,by);
+      const movement=resolveV1MoveVector(state,start,vector);
+      moveFighterOnField(fighter,movement.vector);clearPhysicalStrokes(state,by);
       spend(state,fighter,turnTicks(fighter));
       state.tick=Math.max(state.tick,actionClockTick(state,fighter));
-      addLog(state,{kind:"MOVE",tick:state.tick,by,movementDirection:"VECTOR",moveMeters:command.meters,
+      addLog(state,{kind:"MOVE",tick:state.tick,by,movementDirection:"VECTOR",moveMeters:movement.blockedBy?Math.hypot(movement.vector.x,movement.vector.y):command.meters,
         fieldPosition:{...fieldPosition(fighter)},
-        summary:fighter.name+" se desplazó "+command.meters.toFixed(2)+" m en el plano horizontal"});
+        summary:movement.blockedBy
+          ?fighter.name+" se detuvo ante "+movement.blockedBy
+          :fighter.name+" se desplazó "+command.meters.toFixed(2)+" m en el plano horizontal"});
       advanceRoundIfComplete(state);return state;
     }
     const dropped=activeDroppedWeapon(state,by,command.weaponSlot);
@@ -2475,9 +2567,8 @@ export function applyCombatCommand(original: CombatState, by: Side, command: Com
     const vector=distortChaosMove(state,by,direction==="WEAPON"&&dropped
       ?vectorTowardDroppedWeapon(fighter,dropped,command.meters)
       :{x:sign*magnitude,y:0});
-    assertMovementClear(state.constructions,start,
-      {x:start.x+vector.x,y:start.y+vector.y});
-    moveFighterOnField(fighter,vector);
+    const movement=resolveV1MoveVector(state,start,vector);
+    moveFighterOnField(fighter,movement.vector);
     let recoveredWeapon:string|undefined;
     if(direction==="WEAPON"&&dropped&&droppedWeaponDistance(fighter,dropped)<0.2&&restoreWeapon(state,dropped)){
       recoveredWeapon=dropped.weapon.name;
@@ -2485,8 +2576,10 @@ export function applyCombatCommand(original: CombatState, by: Side, command: Com
     if(magnitude!==0)clearPhysicalStrokes(state,by);
     spend(state,fighter,turnTicks(fighter));
     state.tick = Math.max(state.tick,actionClockTick(state,fighter));
-    addLog(state,{kind:"MOVE",tick:state.tick,by,movementDirection:direction,moveMeters:command.meters,
-      summary:recoveredWeapon?fighter.name+" recuperó "+recoveredWeapon+" tras desplazarse":fighter.name+" se desplazó "+command.meters+" m ("+direction+")"});
+    addLog(state,{kind:"MOVE",tick:state.tick,by,movementDirection:direction,moveMeters:movement.blockedBy?Math.hypot(movement.vector.x,movement.vector.y):command.meters,
+      summary:recoveredWeapon?fighter.name+" recuperó "+recoveredWeapon+" tras desplazarse":
+        movement.blockedBy?fighter.name+" se detuvo ante "+movement.blockedBy:
+        fighter.name+" se desplazó "+command.meters+" m ("+direction+")"});
   } else if (command.kind === "WAIT") {
     if(state.timelineMode!=="SCHEDULED"){
       fighter.spentTicks = LIMIT;
@@ -3032,9 +3125,9 @@ export function applyResolvedCombatSkill(
    bonuses=resolved.bonuses;
    statuses=resolved.statuses;
   }else{
-   const old=actor.hp;
-   actor.hp=Math.min(actor.maxHp,Math.max(0,actor.hp+plan.healing));
-   healed=actor.hp-old;
+   const resolved=resolveV1NumericSupport(plan,actor);
+   actor.hp=resolved.hp;
+   healed=resolved.healed;
   }
   next.skillBonuses??=[];
   for(const bonus of bonuses){

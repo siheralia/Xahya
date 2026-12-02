@@ -305,12 +305,12 @@ export async function resolveBasicTimelineWindow(
      const state=snapshot as CombatState;
      const command=declaration.command;
      if(event.kind==="ATTACK"&&command.kind==="ATTACK"&&
+       (command.rangedPhysical===true||command.throwWeapon===true))
+       return simulateTimelineProjectileLaunch(state,batch.state,event,command);
+     if(event.kind==="ATTACK"&&command.kind==="ATTACK"&&
        (command.targetSummonId||command.targetConstructionId))
        return simulateV1TimelineTargetedBasicAttack(state,batch.state,
          event,command,makeDice());
-     if(event.kind==="ATTACK"&&command.kind==="ATTACK"&&
-       (command.rangedPhysical===true||command.throwWeapon===true))
-       return simulateTimelineProjectileLaunch(state,batch.state,event,command);
      if(event.kind==="ATTACK"&&command.kind==="ATTACK"){
        const strike=makeDice(),defense=makeDice();
        const reaction=defend(event,batch.state,{usesMagic:command.usesMagic===true,
@@ -403,6 +403,10 @@ export async function resolveBasicTimelineWindow(
      const state=snapshot as CombatState;
      const dice=makeDice(),defenseDice=makeDice();
      if(event.kind==="AUTO_PROJECTILE"){
+       const projectile=state.timelineProjectiles?.find(p=>
+         event.id==="WORLD:AUTO_PROJECTILE:"+event.endsAtTick+":"+encodeURIComponent(p.id));
+       if(projectile?.command.targetSummonId||projectile?.command.targetConstructionId)
+         return simulateAutonomousTimelineProjectile(state,batch.state,event,dice,defenseDice);
        const reaction=defend(event,batch.state,{usesMagic:false,isArea:false},state);
        const slot=activeBlockSlot(state,batch.state,other(event.owner),
          event.endsAtTick);

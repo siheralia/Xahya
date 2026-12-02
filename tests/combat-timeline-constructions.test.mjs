@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {newCombatState} from "../lib/combat/turn-engine.ts";
+import {newCombatState,applyCombatCommand} from "../lib/combat/turn-engine.ts";
 import {compileCombatSkill} from "../lib/combat/skill-casting.ts";
 import {declareTimelineCommand,newTimelineDeclarationSession}
  from "../lib/combat/timeline-declarations.ts";
@@ -136,16 +136,26 @@ test("magic directed ray reflects from first enemy mirror on measured world path
  assert.equal(before.actors.PLAYER.hp,180);
 });
 
-test("measured solid wall prevents moving through its world volume",async()=>{
- const c=battle();c.constructions=[wall()];
- let s=declareTimelineCommand(newTimelineDeclarationSession(c),c,"PLAYER",{
-   kind:"MOVE",direction:"VECTOR",meters:1,planarMove:{x:1,y:0},
- },"move-into-wall");
- s=wait(s,c,"NPC");
- await assert.rejects(()=>resolveBasicTimelineWindow(c,s,rolls),
-   /obstáculo wall/);
- assert.equal(c.actors.PLAYER.positionMeters,0);
- assert.equal(c.constructions[0].durability,90);
+test("a paid move stops at solid cover without deadlocking the shared clock",async()=>{
+ for(const direction of ["VECTOR","TOWARD"]){
+   const c=battle();
+   const command={kind:"MOVE",direction,meters:1,
+     ...(direction==="VECTOR"?{planarMove:{x:1,y:0}}:{})};
+   let s=declareTimelineCommand(newTimelineDeclarationSession(c),c,"PLAYER",
+     command,"move-into-wall");
+   s=wait(s,c,"NPC");
+   // Cover can appear after declaration, while the action is pending.
+   c.constructions=[wall()];
+   const result=await resolveBasicTimelineWindow(c,s,rolls);
+   assert.equal(result.combat.tick,10);
+   assert.ok(Math.abs(result.combat.actors.PLAYER.positionMeters-.3499)<1e-7);
+   assert.equal(result.timeline.clock.actors.PLAYER.spentApByRound["1"],1);
+   assert.equal(result.combat.constructions[0].durability,90);
+   assert.ok(result.combat.log.some(l=>l.kind==="MOVE"&&l.summary.includes("se detuvo ante wall")));
+   assert.equal(c.actors.PLAYER.positionMeters,0);
+   // Historical encounters keep their original rejected-move semantics.
+   assert.throws(()=>applyCombatCommand(c,"PLAYER",command,rolls()),/obstáculo wall/);
+ }
 });
 
 test("two simultaneous authorized hits add durability wear once against same wall",()=>{

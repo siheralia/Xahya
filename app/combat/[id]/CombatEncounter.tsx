@@ -476,8 +476,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
  const enemySummons=state?.summons?.filter(c=>c.owner!==side)??[];
  const alliedSummons=state?.summons?.filter(c=>c.owner===side)??[];
  const secondaryTargetSupported=!temporal||
-   (attackMode!=="RANGED"&&attackMode!=="THROW"&&
-    (!preparedAreaSkill||view?.targetableSkillIds?.includes(preparedAreaSkill.id)===true));
+   (!preparedAreaSkill||view?.targetableSkillIds?.includes(preparedAreaSkill.id)===true);
  const selectedAttackTargetId=secondaryTargetSupported&&
    (enemyMirrors.some(c=>c.id===attackTargetId)||
     enemySummons.some(c=>"SUMMON:"+c.id===attackTargetId))?attackTargetId:"";

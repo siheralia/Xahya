@@ -6,6 +6,8 @@ import {fieldPosition} from "../lib/combat/field-plane.ts";
 import {newTimelineDeclarationSession,declareTimelineCommand}
  from "../lib/combat/timeline-declarations.ts";
 import {resolveBasicTimelineWindow} from "../lib/combat/timeline-basic-actions.ts";
+import {nextWorldTimelineBatch} from "../lib/combat/timeline-world-batch.ts";
+import {commitAuthorizedTimelineBatch} from "../lib/combat/timeline-batch-resolver.ts";
 
 const fighter=(name,x,speed=100,other={})=>({
  characterId:null,name,hp:180,maxHp:180,agility:speed,speedValue:speed,
@@ -115,4 +117,23 @@ test("a wall appearing after dodge declaration stops the remaining travel withou
  assert.ok(Math.abs(fieldPosition(finish.combat.actors.NPC).x-.8199)<1e-6);
  assert.equal(finish.timeline.clock.actors.NPC.spentApByRound["1"],2);
  assert.ok(finish.combat.log.some(e=>e.kind==="POSITION"&&e.summary.includes("se detuvo ante Muro")));
+});
+
+test("an impact displacement is added to the already advanced dodge position",()=>{
+ const c=state();
+ let t=declareTimelineCommand(newTimelineDeclarationSession(c),c,"NPC",{
+   kind:"PREPARE_REACTION",defense:"DODGE",predictedCenter:{x:.5,y:.5},
+   dodgeDirection:"AWAY",
+ },"dodge-with-push");
+ t=declareTimelineCommand(t,c,"PLAYER",{
+   kind:"ATTACK",attackType:"BLUNT",attackSource:"FIST_RIGHT",
+   trajectory:[{x:.1,y:.5},{x:.5,y:.5}],
+ },"push-during-dodge");
+ const {batch}=nextWorldTimelineBatch(c,t);
+ assert.equal(batch.atTick,10);
+ const committed=commitAuthorizedTimelineBatch(c,batch,[{
+   eventId:"push-during-dodge",positionDelta:{NPC:{x:.1,y:0}},
+ }]);
+ assert.ok(Math.abs(fieldPosition(committed.actors.NPC).x-.85)<1e-8);
+ assert.equal(c.actors.NPC.positionMeters,.5);
 });

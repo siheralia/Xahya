@@ -204,8 +204,6 @@ export function parseExperimentalV2Command(raw:unknown):TimelineCombatCommand{
        (typeof raw.targetConstructionId!=="string"||
         !/^[a-zA-Z0-9_.:-]{1,160}$/.test(raw.targetConstructionId))||
      raw.targetSummonId!==undefined&&raw.targetConstructionId!==undefined||
-     (raw.targetSummonId!==undefined||raw.targetConstructionId!==undefined)&&
-       (raw.rangedPhysical===true||raw.throwWeapon===true)||
      raw.attackSource!==undefined&&!sources.includes(String(raw.attackSource))||
      raw.usesMagic!==undefined&&typeof raw.usesMagic!=="boolean"||
      raw.rangedPhysical!==undefined&&typeof raw.rangedPhysical!=="boolean"||

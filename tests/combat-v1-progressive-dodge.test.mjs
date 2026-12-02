@@ -90,3 +90,29 @@ test("out-of-range attacks are rejected at declaration even if a moving defender
  assert.equal(clock.clock.events.length,0);
  assert.deepEqual(clock.clock.actors.PLAYER.spentApByRound,{});
 });
+
+test("a wall appearing after dodge declaration stops the remaining travel without aborting",async()=>{
+ const c=state();
+ let t=declareTimelineCommand(newTimelineDeclarationSession(c),c,"NPC",{
+   kind:"PREPARE_REACTION",defense:"DODGE",predictedCenter:{x:.5,y:.5},
+   dodgeDirection:"AWAY",
+ },"dynamic-cover-dodge");
+ t=declareTimelineCommand(t,c,"PLAYER",{
+   kind:"ATTACK",attackType:"BLUNT",attackSource:"FIST_RIGHT",
+   trajectory:[{x:.1,y:.5},{x:.5,y:.5}],
+ },"first-impact-before-wall");
+ const first=await resolveBasicTimelineWindow(c,t,rolls);
+ assert.equal(first.combat.tick,10);
+ assert.ok(Math.abs(fieldPosition(first.combat.actors.NPC).x-.75)<1e-8);
+ const changed=structuredClone(first.combat);
+ changed.constructions=[{id:"new-wall",owner:"PLAYER",sourceSkillId:8,
+   label:"Muro",material:"STONE",form:"BLOCK",center:{x:.5,y:.5},
+   createdRound:1,fieldPosition:{x:.92,y:0},heightMeters:0,
+   footprintRadiusMeters:.1,solidHeightMeters:2,tangible:true,durability:100}];
+ const next=declareTimelineCommand(first.timeline,changed,"PLAYER",{kind:"WAIT"},"wait-after-wall");
+ const finish=await resolveBasicTimelineWindow(changed,next,rolls);
+ assert.equal(finish.combat.tick,20);
+ assert.ok(Math.abs(fieldPosition(finish.combat.actors.NPC).x-.8199)<1e-6);
+ assert.equal(finish.timeline.clock.actors.NPC.spentApByRound["1"],2);
+ assert.ok(finish.combat.log.some(e=>e.kind==="POSITION"&&e.summary.includes("se detuvo ante Muro")));
+});

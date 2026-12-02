@@ -9,7 +9,7 @@ import {emptyMicroState,executeMicroEvent,validateEffectContainers,
 import {isComposedSkillEffect,validateComposedSkillList,
  type ComposedSkillEffect} from "../skills/composed-effects.ts";
 import {parseSkillArea} from "../skills/area-of-effect.ts";
-import type {CombatBuffStat} from "./skill-casting.ts";
+import type {CombatBuffStat,CombatSkillPlan} from "./skill-casting.ts";
 import type {CombatFighter,Side} from "./turn-engine.ts";
 import type {ModularCutoverMode} from "../effects/modular-cutover.ts";
 
@@ -180,4 +180,23 @@ export function resolveApprovedSupportActivation(
  if(!finite(result.hp)||result.hp<fighter.hp||result.hp>fighter.maxHp)
   throw new Error("Resultado de curación modular inválido.");
  return {hp:result.hp,healed:result.hp-fighter.hp,bonuses,statuses};
+}
+
+/** The original numeric V1 support formula, shared by both clocks. */
+export function resolveV1NumericSupport(plan:CombatSkillPlan,
+ fighter:Pick<CombatFighter,"hp"|"maxHp">):ApprovedActivationResult{
+ const hp=Math.min(fighter.maxHp,Math.max(0,fighter.hp+plan.healing));
+ return {hp,healed:hp-fighter.hp,bonuses:plan.bonuses,statuses:[]};
+}
+/** Admit the compiled legacy subset that fits the existing atomic batch limits. */
+export function isTimelineNumericSupport(plan:CombatSkillPlan):boolean{
+ return plan.category==="SUPPORT"&&!plan.approvedActivation&&
+   !plan.construction&&!plan.summons?.length&&!plan.fusion&&!plan.chargeBuff&&
+   !plan.approvedHybridContact&&!plan.approvedHostileStatus&&
+   finite(plan.healing)&&plan.healing>=0&&plan.healing<=1000000&&
+   (plan.healing>0||plan.bonuses.length>0)&&
+   plan.bonuses.every(b=>Object.values(BONUS_KEYS).includes(b.stat)&&
+     finite(b.value)&&b.value>0&&b.value<=100)&&
+   (!plan.bonuses.length||Number.isSafeInteger(plan.durationTurns)&&
+     plan.durationTurns>=1&&plan.durationTurns<=20);
 }

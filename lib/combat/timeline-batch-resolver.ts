@@ -42,7 +42,7 @@ export type AuthorizedTimelineEffect={
   /** Launch stores an independent frozen projectile, no immediate damage. */
   projectilesLaunched?:TimelineFlyingProjectile[];
   /** Impact consumes one launched projectile, with optional wear on its copy. */
-  projectilesImpacted?:Array<{id:string;owner:Side;weaponWear:number}>;
+  projectilesImpacted?:Array<{id:string;owner:Side;weaponWear:number;landing?:Point}>;
   /** A thrown equipped copy lands at impact, preserving approved wear. */
   weaponThrows?:Array<{owner:Side;characterItemId:number;
     slot:"MAIN_HAND"|"OFF_HAND";landing:Point}>;
@@ -572,6 +572,7 @@ export function commitAuthorizedTimelineBatch(
        launch.flightTicks!==event.projectileFlightTicks||
        JSON.stringify(launch.origin)!==JSON.stringify(event.projectileOrigin)||
        JSON.stringify(launch.target)!==JSON.stringify(event.projectileTarget)||
+       launch.aimContact!==event.projectileAimContact||
        !launch.command||launch.command.kind!=="ATTACK"||
        launch.command.usesMagic===true||
        !launch.shooter||launches.some(p=>p.id===launch.id)||
@@ -584,7 +585,7 @@ export function commitAuthorizedTimelineBatch(
      start.actors[other].fieldPosition={...launch.target};
      start.actors[other].positionMeters=launch.target.x;
      const approved=physicalProjectileFlightTicks(start,launch.owner,
-       launch.command);
+       launch.command,launch.target,launch.aimContact);
      const selected=weaponForSource(snapshot.actors[launch.owner],approved.source);
      if(approved.flightTicks!==launch.flightTicks||
        event.durationTicks!==reservedTimelineTurnTicks(snapshot.actors[launch.owner],event,
@@ -605,6 +606,7 @@ export function commitAuthorizedTimelineBatch(
        projectile.impactTick!==batch.atTick||
        !Number.isSafeInteger(impact.weaponWear)||impact.weaponWear<0||
        impact.weaponWear>100000||
+       impact.landing!==undefined&&(!projectile.command.throwWeapon||!validPosition(impact.landing))||
        impacts.some(x=>x.id===impact.id))
        throw new Error("Impacto temporal de proyectil duplicado o adulterado.");
      impacts.push(impact);
@@ -854,7 +856,8 @@ export function commitAuthorizedTimelineBatch(
      next.droppedWeapons??=[];
      next.droppedWeapons.push({owner:impact.owner,slot,
        weapon:{...copy,durability},
-       fieldPosition:{...projectile.target},positionMeters:projectile.target.x});
+       fieldPosition:{...(impact.landing??projectile.target)},
+       positionMeters:(impact.landing??projectile.target).x});
    }else if(impact.weaponWear!==0)
      throw new Error("Un disparo normal no puede dejar arma en el suelo.");
  }

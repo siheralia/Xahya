@@ -33,6 +33,7 @@ export interface TimelineEvent {
   /** Frozen server-measured world geometry, not public UI inputs. */
   projectileOrigin?:{x:number;y:number};
   projectileTarget?:{x:number;y:number};
+  projectileAimContact?:boolean;
   status: TimelineEventStatus;
   /** Stable insertion sequence for resolving simultaneous events. */
   sequence: number;
@@ -68,6 +69,7 @@ export type TimelineIntent = {
   projectileFlightTicks?: number;
   projectileOrigin?:{x:number;y:number};
   projectileTarget?:{x:number;y:number};
+  projectileAimContact?:boolean;
 };
 
 const SIDES: readonly TimelineSide[] = ["PLAYER", "NPC"];
@@ -137,8 +139,10 @@ export function queueTimelineAction(
     Math.abs(p.x)<=1_000_000&&Math.abs(p.y)<=1_000_000;
   if(intent.projectileFlightTicks!==undefined
     ?intent.kind!=="ATTACK"||!validDuration(intent.projectileFlightTicks)||
-      !worldPoint(intent.projectileOrigin)||!worldPoint(intent.projectileTarget)
-    :intent.projectileOrigin!==undefined||intent.projectileTarget!==undefined)
+      !worldPoint(intent.projectileOrigin)||!worldPoint(intent.projectileTarget)||
+      intent.projectileAimContact!==undefined&&typeof intent.projectileAimContact!=="boolean"
+    :intent.projectileOrigin!==undefined||intent.projectileTarget!==undefined||
+      intent.projectileAimContact!==undefined)
     throw new Error("El vuelo requiere un origen y objetivo oficiales.");
   if(original.seenActionIds.includes(intent.id)||original.events.some(x=>x.id===intent.id))
     throw new Error("Identificador de acción temporal duplicado.");
@@ -173,7 +177,8 @@ export function queueTimelineAction(
     ...(intent.projectileFlightTicks!==undefined
       ?{projectileFlightTicks:intent.projectileFlightTicks,
         projectileOrigin:{...intent.projectileOrigin!},
-        projectileTarget:{...intent.projectileTarget!}}:{}),
+        projectileTarget:{...intent.projectileTarget!},
+        ...(intent.projectileAimContact!==undefined?{projectileAimContact:intent.projectileAimContact}:{})}: {}),
     status:"QUEUED",sequence:next.nextSequence++});
   return next;
 }

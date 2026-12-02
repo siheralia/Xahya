@@ -86,9 +86,10 @@ test("unsupported V1 command kinds are never silently converted to fake effects"
  assert.equal(parseExperimentalV2Command({kind:"ATTACK",
   attackType:"BLUNT",attackSource:"FIST_RIGHT",
   trajectory:[{x:0,y:0},{x:1,y:1}],targetSummonId:"pet"}).targetSummonId,"pet");
- assert.throws(()=>parseExperimentalV2Command({kind:"ATTACK",
-  attackType:"BLUNT",attackSource:"FIST_RIGHT",rangedPhysical:true,
-  trajectory:[{x:0,y:0},{x:1,y:1}],targetSummonId:"pet"}),/Orden no disponible/);
+ const shot={kind:"ATTACK",attackType:"BLUNT",attackSource:"FIST_RIGHT",
+  rangedPhysical:true,trajectory:[{x:0,y:0},{x:1,y:1}],targetSummonId:"pet"};
+ assert.deepEqual(parseExperimentalV2Command(shot),shot);
+ assert.throws(()=>parseExperimentalV2Command({...shot,targetConstructionId:"mirror"}),/V2|autorizada/);
 });
 
 

@@ -353,3 +353,14 @@ test("unowned, absent, dual and out-of-range secondary projectile targets cannot
  assert.throws(()=>parseExperimentalV2Command({...secondaryCommand(),targetConstructionId:"mirror-target"}));
  assert.deepEqual(s.clock.actors.PLAYER.spentApByRound,{});
 });
+
+test("thrown weapon aimed at fighter lands at blocking wall, not behind it",async()=>{
+ const c=fight(true,2);c.constructions=[wall()];
+ const launch=await resolveBasicTimelineWindow(c,prepare(c,attack(true)),dice);
+ const hit=await advance(launch.combat,launch.timeline);
+ assert.equal(hit.combat.actors.NPC.hp,200);
+ assert.equal(hit.combat.droppedWeapons.length,1);
+ assert.equal(hit.combat.droppedWeapons[0].weapon.characterItemId,51);
+ assert.equal(hit.combat.droppedWeapons[0].fieldPosition.x,1);
+ assert.ok(hit.combat.droppedWeapons[0].weapon.durability<85);
+});

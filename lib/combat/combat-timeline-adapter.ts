@@ -203,14 +203,13 @@ export function compileCombatTimelineIntent(
         c.form==="MIRROR"&&c.mirror&&(c.durability??0)>0):undefined;
       if(Boolean(command.targetSummonId)===Boolean(command.targetConstructionId)||
         command.targetSummonId&&!summoned||
-        command.targetConstructionId&&!mirror||
-        command.rangedPhysical||command.throwWeapon)
+        command.targetConstructionId&&!mirror)
         throw new Error("El objetivo secundario no pertenece a un ataque básico temporal autorizado.");
       const target=summoned?.fieldPosition??
         (mirror?mirror.fieldPosition??fieldPosition(snapshot.actors[enemy]):undefined);
       if(!target)throw new Error("El objetivo secundario dejó de existir.");
       const source=command.attackSource??defaultAttackSource(actor);
-      const reach=command.usesMagic?4:effectiveWeaponReachMeters(actor,false,source);
+      const reach=command.usesMagic?4:effectiveWeaponReachMeters(actor,command.throwWeapon===true,source);
       const before=fieldPosition(actor);
       const origin=command.planarMove&&command.movementOrder==="BEFORE"
         ?{x:before.x+command.planarMove.x,
@@ -232,12 +231,12 @@ export function compileCombatTimelineIntent(
       attackType:command.attackType,usesMagic:command.usesMagic,
       attackSource:command.attackSource});
     if(command.rangedPhysical===true||command.throwWeapon===true){
-      const {flightTicks}=physicalProjectileFlightTicks(snapshot,by,command);
-      const rival=by==="PLAYER"?"NPC":"PLAYER";
+      const {flightTicks,target,aimContact}=physicalProjectileFlightTicks(snapshot,by,command);
       return {...base,kind:"ATTACK",durationTicks:actionTicks,
         projectileFlightTicks:flightTicks,
         projectileOrigin:{...fieldPosition(actor)},
-        projectileTarget:{...fieldPosition(snapshot.actors[rival])},paCost:1};
+        projectileTarget:{...target},
+        ...(aimContact!==undefined?{projectileAimContact:aimContact}:{}),paCost:1};
     }
     if(command.projectileHeights!==undefined)
       throw new Error("Las alturas de proyectil solo corresponden a un ataque a distancia.");

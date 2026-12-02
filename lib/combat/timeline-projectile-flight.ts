@@ -239,10 +239,12 @@ export function simulateAutonomousTimelineProjectile(
    throw new Error("Desgaste no autorizado del tirador congelado.");
  const {weaponThrows:discardThrows,physicalStrokes:discardStrokes,
    resetPhysicalStrokes:discardReset,...safe}=effect;
- void discardThrows;void discardStrokes;void discardReset;
+ void discardStrokes;void discardReset;
+ const landing=discardThrows?.[0]?.landing;
  return {...safe,eventId:event.id,equipmentWear,
    projectilesImpacted:[{id:projectile.id,owner,
-     weaponWear:projectile.command.throwWeapon?sourceWear:0}],
+     weaponWear:projectile.command.throwWeapon?sourceWear:0,
+     ...(landing?{landing:{...landing}}:{})}],
    ...(missed?{logs:[...(safe.logs??[]),{kind:"PROJECTILE",
      tick:event.endsAtTick,by:owner,against:target,
      summary:"El proyectil de "+projectile.shooter.name+

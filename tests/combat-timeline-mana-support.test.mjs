@@ -290,3 +290,35 @@ test("an incomplete legacy repair config remains inert at round crossings",async
  assert.equal(result.combat.mana.NPC.current,24);
  assert.equal(c.actors.NPC.equippedWearables[0].durability,65);
 });
+
+test("numeric V1 healing and temporary bonuses retain their original cost and expiry",async()=>{
+ const c=state();
+ const plan=skill(96,[{type:"RESOURCE_BONUS",target:"HP",value:50},
+   {type:"STAT_BONUS",target:"MAGIC_DEFENSE",value:7}]);
+ assert.equal(plan.approvedActivation,undefined);
+ let session=declareCast(newTimelineDeclarationSession(c),c,plan);
+ session=declareTimelineCommand(session,c,"NPC",{kind:"WAIT"},"numeric-wait");
+ let result=await resolveBasicTimelineWindow(c,session,dice);
+ assert.equal(result.combat.actors.PLAYER.hp,100);
+ assert.equal(result.combat.actors.PLAYER.magicDefense,15);
+ assert.equal(result.combat.mana.PLAYER.current,16);
+ assert.equal(result.combat.skillCooldowns.PLAYER["96"],3);
+ assert.equal(result.timeline.clock.actors.PLAYER.spentApByRound["1"],1);
+ assert.equal(result.combat.skillBonuses[0].expiresAtRound,3);
+ session=declareTimelineCommand(result.timeline,result.combat,"PLAYER",{kind:"WAIT"},"numeric-wait-1");
+ result=await resolveBasicTimelineWindow(result.combat,session,dice);
+ session=declareTimelineCommand(result.timeline,result.combat,"PLAYER",{kind:"WAIT"},"numeric-wait-2");
+ session=declareTimelineCommand(session,result.combat,"NPC",{kind:"WAIT"},"numeric-wait-3");
+ result=await resolveBasicTimelineWindow(result.combat,session,dice);
+ assert.equal(result.combat.tick,200);
+ assert.equal(result.combat.actors.PLAYER.magicDefense,8);
+ assert.equal(c.actors.PLAYER.hp,70);
+});
+
+test("numeric support rejects external targets before reserving PA",()=>{
+ const c=state(),plan=skill(97,[{type:"RESOURCE_BONUS",target:"HP",value:12}]);
+ const t=newTimelineDeclarationSession(c);
+ assert.throws(()=>declareTimelineCommand(t,c,"PLAYER",
+   {...cast(97),targetSummonId:"enemy"},"numeric-forged",{approvedSkill:plan}),/soporte modular personal/);
+ assert.equal(t.clock.events.length,0);
+});

@@ -718,22 +718,40 @@ export function commitAuthorizedTimelineBatch(
  // Approved constructions share the real terrain. Only a fully measured
  // solid cylinder may obstruct movement, not an illustrative 2D sprite.
  next.constructions??=[];
+ // Resolve simultaneous placement conflicts symmetrically. Both solid
+ // casts fail if their volumes overlap; never privilege request order.
+ const overlap=(a:CombatConstruction,b:CombatConstruction)=>
+   measuredBlock(a)&&measuredBlock(b)&&
+   Math.hypot(a.fieldPosition!.x-b.fieldPosition!.x,a.fieldPosition!.y-b.fieldPosition!.y)<
+     a.footprintRadiusMeters!+b.footprintRadiusMeters!-1e-8&&
+   a.heightMeters!<b.heightMeters!+b.solidHeightMeters!&&
+   b.heightMeters!<a.heightMeters!+a.solidHeightMeters!;
+ const blocked=new Set<string>();
  for(const structure of constructionsCreated){
-   if(next.constructions.length>=120||
-     next.constructions.some(other=>other.id===structure.id))
-     throw new Error("Construcción duplicada o sin espacio.");
-   if(measuredBlock(structure)){
-     const center=structure.fieldPosition!;
-     const radius=structure.footprintRadiusMeters!;
-     if(SIDES.some(side=>
-       Math.hypot(fieldPosition(next.actors[side]).x-center.x,
-         fieldPosition(next.actors[side]).y-center.y)<radius))
-       throw new Error("No puedes crear un bloque sólido dentro de un combatiente.");
-     if(next.constructions.some(existing=>measuredBlock(existing)&&
-       Math.hypot(existing.fieldPosition!.x-center.x,
-         existing.fieldPosition!.y-center.y)<
-       (existing.footprintRadiusMeters??0)+radius-1e-8))
-       throw new Error("Dos construcciones sólidas se solapan al mismo tick.");
+   if(next.constructions.some(existing=>existing.id===structure.id))
+     throw new Error("Construcción duplicada.");
+   if(!measuredBlock(structure))continue;
+   const center=structure.fieldPosition!,radius=structure.footprintRadiusMeters!;
+   const occupied=structure.heightMeters===0&&SIDES.some(side=>{
+     const p=fieldPosition(next.actors[side]);
+     return Math.hypot(p.x+moved[side].x-center.x,p.y+moved[side].y-center.y)<radius;
+   });
+   if(occupied||next.constructions.some(existing=>overlap(existing,structure))||
+     constructionsCreated.some(other=>other.id!==structure.id&&overlap(other,structure)))
+     blocked.add(structure.id);
+ }
+ // If capacity is exceeded by a simultaneous batch, no new creation gets
+ // precedence. Mana and cooldown reflect the completed casts.
+ if(next.constructions.length+constructionsCreated.filter(c=>!blocked.has(c.id)).length>120)
+   for(const c of constructionsCreated)blocked.add(c.id);
+ for(const structure of constructionsCreated){
+   if(blocked.has(structure.id)){
+     const reason=next.actors[structure.owner].name+" no pudo materializar "+structure.label+
+       " porque su espacio estaba ocupado al terminar la acción.";
+     const log=logs.find(l=>l.constructionId===structure.id&&l.kind==="SKILL");
+     if(log){delete log.constructionId;log.summary=reason;}
+     else logs.push({kind:"CONSTRUCTION",tick:batch.atTick,by:structure.owner,summary:reason});
+     continue;
    }
    next.constructions.push(structure);
  }

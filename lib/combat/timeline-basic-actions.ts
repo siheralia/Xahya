@@ -168,7 +168,7 @@ export function simulateBasicTimelinePassiveAction(
      event.durationTicks!==reservedTimelineTurnTicks(fighter,event))
      throw new Error("La reacción no coincide con la duración temporal aprobada.");
    const defense=command.defense;
-   if(!["DODGE","ENDURE","REPEL","DEFLECT","MAGIC_FIELD","COUNTER","CONSTRUCTION"].includes(defense))
+   if(!["BLOCK","DODGE","ENDURE","REPEL","DEFLECT","MAGIC_FIELD","COUNTER","CONSTRUCTION"].includes(defense))
      throw new Error("Reacción temporal no permitida.");
    if(defense==="MAGIC_FIELD"&&(combat.mana?.[event.owner]?.current??0)<1)
      throw new Error("No hay maná para mantener el campo mágico.");
@@ -178,7 +178,7 @@ export function simulateBasicTimelinePassiveAction(
      logs:[{kind:"REACT",tick:event.endsAtTick,by:event.owner,
        manaCost:defense==="MAGIC_FIELD"?1:undefined,
        summary:fighter.name+" mantuvo una reacción de "+
-         ({DODGE:"esquiva",ENDURE:"resistencia",REPEL:"repulsión",
+         ({BLOCK:"bloqueo sin arma",DODGE:"esquiva",ENDURE:"resistencia",REPEL:"repulsión",
            DEFLECT:"desvío",MAGIC_FIELD:"campo mágico",
            COUNTER:"contraataque preparado",
            CONSTRUCTION:"cobertura de construcción"} as const)[defense]+

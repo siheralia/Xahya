@@ -63,7 +63,7 @@ test("V1 shield, dodge, magic field and waiting compile to clock declarations",(
    {kind:"PREPARE_REACTION",defense:"MAGIC_FIELD"});
  assert.deepEqual(v1IntentToTimeline({kind:"DEFEND",defense:"NONE"}),
    {kind:"WAIT"});
- assert.throws(()=>v1IntentToTimeline({kind:"DEFEND",defense:"BLOCK"}),/escudo/);
+ assert.deepEqual(v1IntentToTimeline({kind:"DEFEND",defense:"BLOCK"}),{kind:"PREPARE_REACTION",defense:"BLOCK"});
  assert.throws(()=>v1IntentToTimeline({kind:"DEFEND",defense:"DODGE"}),/predicción/);
  assert.deepEqual(v1IntentToTimeline({kind:"DEFEND",defense:"CONSTRUCTION",
    constructionId:"owned-block-01"}),{kind:"PREPARE_REACTION",
@@ -102,8 +102,9 @@ test("unsupported physical-world commands fail explicitly, never disappear silen
  assert.throws(()=>parseExperimentalV2Command({kind:"BOOST_KARMA",
    requestId:"stable-karma-123",allocation:{strength:1},cost:0}),
    /Orden no disponible/);
- assert.throws(()=>v1IntentToTimeline({kind:"DEFEND",defense:"DODGE",
-   predictedCenter:{x:.5,y:.5},dodgeDirection:"WEAPON"}),/trayectoria temporal/);
+ assert.deepEqual(parseExperimentalV2Command(v1IntentToTimeline({kind:"DEFEND",defense:"DODGE",
+   predictedCenter:{x:.5,y:.5},dodgeDirection:"WEAPON",weaponSlot:"MAIN_HAND"})),
+   {kind:"PREPARE_REACTION",defense:"DODGE",predictedCenter:{x:.5,y:.5},dodgeDirection:"WEAPON",weaponSlot:"MAIN_HAND"});
  assert.deepEqual(v1IntentToTimeline({kind:"WAIT",requestId:"stable-wait-123"}),
    {kind:"WAIT"});
 });

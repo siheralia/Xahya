@@ -129,7 +129,7 @@ export function queueTimelineAction(
   if(intent.kind!=="BLOCK"&&intent.blockToolCopyId!==undefined)
     throw new Error("Solo BLOQUEAR puede reservar una copia de equipo.");
   if(intent.evasionVector!==undefined&&
-    (intent.kind!=="REACT"||
+    (!["REACT","BLOCK"].includes(intent.kind)||
      !Number.isFinite(intent.evasionVector.x)||
      !Number.isFinite(intent.evasionVector.y)||
      Math.hypot(intent.evasionVector.x,intent.evasionVector.y)>1.000001))

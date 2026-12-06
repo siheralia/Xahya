@@ -24,6 +24,7 @@ import {upkeepTimelineSummonsAtRound} from "./timeline-summon-world.ts";
 import {applyResolvedKarmaBoost,applyWeaponSelfRepairAtRoundStart,clearKarmaBoostsAtCombatEnd} from "./turn-engine.ts";
 import {assertApprovedV2Passives,applyV2ApprovedPassiveRoundStart,
  applyV2ApprovedPassiveContact} from "./timeline-approved-passives.ts";
+import {offhandArmorShield} from "../items/combat-wearables.ts";
 import {applyTimelineEquipmentWear} from "./timeline-equipment-replay.ts";
 import type {StatusStat} from "./summon-status.ts";
 import type {TimelineBatch,TimelineEvent} from "./action-timeline.ts";
@@ -39,6 +40,7 @@ export type AuthorizedTimelineEffect={
   /** Heal values are resolved at the same instant as damage. */
   hpHealing?:Partial<Record<Side,number>>;
   equipmentWear?:CopyWear[];
+  unarmedBlockWear?:Partial<Record<Side,number>>;
   /** Launch stores an independent frozen projectile, no immediate damage. */
   projectilesLaunched?:TimelineFlyingProjectile[];
   /** Impact consumes one launched projectile, with optional wear on its copy. */
@@ -234,6 +236,7 @@ export function commitAuthorizedTimelineBatch(
  const snapshot=prepareTimelineImpactSnapshot(original,batch);
  const damages:Record<Side,number>={PLAYER:0,NPC:0};
  const healing:Record<Side,number>={PLAYER:0,NPC:0};
+ const bareWear:Record<Side,number>={PLAYER:0,NPC:0};
  const wear=new Map<string,{owner:Side;characterItemId:number;amount:number}>();
  const launches:TimelineFlyingProjectile[]=[];
  const impacts:NonNullable<AuthorizedTimelineEffect["projectilesImpacted"]>=[];
@@ -643,6 +646,14 @@ export function commitAuthorizedTimelineBatch(
        throw new Error("El arma o su punto de caída no corresponden al encuentro.");
      throws.push(thrown);
    }
+   for(const side of SIDES){
+     const amount=effect.unarmedBlockWear?.[side]??0;
+     const fighter=snapshot.actors[side];
+     if(!Number.isSafeInteger(amount)||amount<0||amount>fighter.weaponIntegrity||
+       amount>0&&(fighter.equippedWeapon||fighter.offhandWeapon||offhandArmorShield(fighter.equippedWearables)))
+       throw new Error("Desgaste de bloqueo sin arma inválido.");
+     bareWear[side]+=amount;
+   }
    for(const item of effect.equipmentWear??[]){
      if(!SIDES.includes(item.owner)||!Number.isSafeInteger(item.characterItemId)||
        item.characterItemId<1||!finiteNonnegative(item.amount)||
@@ -829,6 +840,8 @@ export function commitAuthorizedTimelineBatch(
  // Both concurrent strikes use the SAME previous armor durability. Wear
  // is accumulated before a single exact replay of the surviving equipment.
  applyTimelineEquipmentWear(next,[...wear.values()]);
+ for(const side of SIDES)if(bareWear[side])
+   next.actors[side].weaponIntegrity=Math.max(0,next.actors[side].weaponIntegrity-bareWear[side]);
  next.timelineProjectiles??=[];
  for(const launch of launches){
    if(launch.command.throwWeapon===true){

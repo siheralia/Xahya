@@ -162,7 +162,7 @@ export function simulateBasicTimelinePassiveAction(
  assertBasicTimelineEligible(combat);
  const fighter=combat.actors[event.owner];
  if(command.kind==="PREPARE_REACTION"&&event.kind==="REACT"){
-   const requiresTwoPa=command.defense==="DODGE"&&
+   const requiresTwoPa=command.planarMove!==undefined||command.defense==="DODGE"&&
      command.dodgeDirection!==undefined;
    if(event.paidAp!==(requiresTwoPa?2:1)||
      event.durationTicks!==reservedTimelineTurnTicks(fighter,event))
@@ -172,8 +172,15 @@ export function simulateBasicTimelinePassiveAction(
      throw new Error("Reacción temporal no permitida.");
    if(defense==="MAGIC_FIELD"&&(combat.mana?.[event.owner]?.current??0)<1)
      throw new Error("No hay maná para mantener el campo mágico.");
+   const recovery=command.dodgeDirection==="WEAPON"?combat.droppedWeapons?.find(d=>
+     d.owner===event.owner&&(!command.weaponSlot||(d.slot??"MAIN_HAND")===command.weaponSlot)&&
+     Number.isSafeInteger(d.weapon.characterItemId)&&d.weapon.characterItemId!>0&&
+     !fighter[(d.slot??"MAIN_HAND")==="MAIN_HAND"?"equippedWeapon":"offhandWeapon"]&&
+     Math.hypot(fieldPosition(fighter).x-(d.fieldPosition?.x??d.positionMeters),
+       fieldPosition(fighter).y-(d.fieldPosition?.y??fieldPosition(fighter).y))<.2):undefined;
    return {
      eventId:event.id,
+     ...(recovery?{weaponRecoveries:[{owner:event.owner,slot:recovery.slot??"MAIN_HAND",characterItemId:recovery.weapon.characterItemId!}]}:{}),
      ...(defense==="MAGIC_FIELD"?{manaSpent:{[event.owner]:1}}:{}),
      logs:[{kind:"REACT",tick:event.endsAtTick,by:event.owner,
        manaCost:defense==="MAGIC_FIELD"?1:undefined,
@@ -182,7 +189,7 @@ export function simulateBasicTimelinePassiveAction(
            DEFLECT:"desvío",MAGIC_FIELD:"campo mágico",
            COUNTER:"contraataque preparado",
            CONSTRUCTION:"cobertura de construcción"} as const)[defense]+
-         " hasta el tick "+event.endsAtTick}],
+         " hasta el tick "+event.endsAtTick+(recovery?"; recuperó "+recovery.weapon.name:"")}],
    };
  }
  if(command.kind==="WAIT"&&event.kind==="WAIT"){
@@ -193,7 +200,7 @@ export function simulateBasicTimelinePassiveAction(
      by:event.owner,summary:fighter.name+" esperó hasta el tick "+event.endsAtTick}]};
  }
  if(command.kind==="GUARD"&&event.kind==="BLOCK"){
-   if(event.paidAp!==1||
+   if(event.paidAp!==(command.planarMove?2:1)||
      event.durationTicks!==Math.max(10,reservedTimelineTurnTicks(fighter,event))||
      event.blockToolSlot!==command.weaponSlot)
      throw new Error("La guardia difiere de la reserva aprobada.");

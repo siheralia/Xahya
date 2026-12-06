@@ -150,7 +150,7 @@ export function prepareTimelineImpactSnapshot(
  let previousMotionTick=original.tick;
  const moveDodgersUntil=(tick:number)=>{
    for(const event of batch.state.events){
-     if(event.kind!=="REACT"||!event.evasionVector||
+     if(!["REACT","BLOCK"].includes(event.kind)||!event.evasionVector||
         event.status==="INTERRUPTED")continue;
      const duration=event.endsAtTick-event.startsAtTick;
      if(duration<=0)continue;
@@ -543,7 +543,7 @@ export function commitAuthorizedTimelineBatch(
    for(const recovery of effect.weaponRecoveries??[]){
      const event=batch.events.find(e=>e.id===effect.eventId);
      if(!recovery||!validSide(recovery.owner)||
-       event?.kind!=="MOVE"||event.owner!==recovery.owner||
+       (!event||!["MOVE","REACT"].includes(event.kind))||event.owner!==recovery.owner||
        !Number.isSafeInteger(recovery.characterItemId)||
        recovery.characterItemId<1||
        !["MAIN_HAND","OFF_HAND"].includes(recovery.slot)||
@@ -551,7 +551,7 @@ export function commitAuthorizedTimelineBatch(
          (previous.slot===recovery.slot||
            previous.characterItemId===recovery.characterItemId)))
        throw new Error("Recuperación temporal de arma inválida o duplicada.");
-     const fighter=original.actors[recovery.owner];
+     const fighter=snapshot.actors[recovery.owner];
      const key=recovery.slot==="MAIN_HAND"?"equippedWeapon":"offhandWeapon";
      const candidates=(original.droppedWeapons??[]).filter(entry=>
        entry.owner===recovery.owner&&

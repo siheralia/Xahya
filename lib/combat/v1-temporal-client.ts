@@ -69,7 +69,7 @@ export function v1IntentToTimeline(
  if(command.kind==="DEFEND"){
    const d=command;
    if(d.defense==="BLOCK"){
-     if(!d.weaponSlot)throw new Error("Selecciona el arma o escudo para mantener la guardia.");
+     if(!d.weaponSlot)return {kind:"PREPARE_REACTION",defense:"BLOCK"};
      return {kind:"GUARD",weaponSlot:d.weaponSlot};
    }
    if(d.defense==="NONE")return {kind:"WAIT"};

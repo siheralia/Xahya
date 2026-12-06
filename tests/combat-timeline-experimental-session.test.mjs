@@ -322,7 +322,7 @@ test("NPC AI moves toward a far opponent and attacks without client orders",()=>
  const move=experimentalTrainingNpcCommand(distant);
  assert.equal(move.kind,"MOVE");
  assert.equal(move.direction,"TOWARD");
- const close=combat(.5),attack=experimentalTrainingNpcCommand(close);
+ const close=combat(.5),attack=experimentalTrainingNpcCommand(close,()=>.7);
  assert.equal(attack.kind,"ATTACK");
  assert.equal(attack.attackSource,"FIST_RIGHT");
 });

@@ -23,7 +23,7 @@ import {
  * occupies an interval, never one reaction fee per incoming strike. */
 export type TimelinePreparedReaction={
  kind:"PREPARE_REACTION";
- defense:"DODGE"|"ENDURE"|"REPEL"|"DEFLECT"|"MAGIC_FIELD"|"COUNTER"|"CONSTRUCTION";
+ defense:"BLOCK"|"DODGE"|"ENDURE"|"REPEL"|"DEFLECT"|"MAGIC_FIELD"|"COUNTER"|"CONSTRUCTION";
  requestId?:string;
  /** A guess for AoE/ranged magic; only used for DODGE. */
  predictedCenter?:{x:number;y:number};
@@ -135,6 +135,8 @@ export function compileCombatTimelineIntent(
     if(keys.some(key=>!["kind","defense","requestId","predictedCenter",
       "defenseAngle","dodgeDirection","counterMagic","constructionId"].includes(key)))
       throw new Error("La reacción anticipada incluye parámetros desconocidos.");
+    if(reaction.defense==="BLOCK"&&(actor.equippedWeapon||actor.offhandWeapon||offhandArmorShield(actor.equippedWearables)))
+      throw new Error("Selecciona el equipo para mantener la guardia.");
     if(reaction.defense==="CONSTRUCTION"){
       const block=snapshot.constructions?.find(c=>
         c.id===reaction.constructionId&&c.owner===by&&

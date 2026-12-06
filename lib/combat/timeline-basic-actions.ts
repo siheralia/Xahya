@@ -245,7 +245,7 @@ export async function resolveBasicTimelineWindow(
  const dodgedMovement=new Set(activeSession.usedDodgeMovementIds??[]);
  const defend=(
    event:TimelineEvent,batchState:ContinuousCombatTimeline,
-   incoming:{usesMagic:boolean;isArea:boolean;hybrid?:boolean},
+   incoming:{usesMagic:boolean;isArea:boolean;hybrid?:boolean;rangedPhysical?:boolean},
    snapshot:CombatState,
  )=>{
    const rival=other(event.owner);
@@ -414,7 +414,7 @@ export async function resolveBasicTimelineWindow(
          event.id==="WORLD:AUTO_PROJECTILE:"+event.endsAtTick+":"+encodeURIComponent(p.id));
        if(projectile?.command.targetSummonId||projectile?.command.targetConstructionId)
          return simulateAutonomousTimelineProjectile(state,batch.state,event,dice,defenseDice);
-       const reaction=defend(event,batch.state,{usesMagic:false,isArea:false},state);
+       const reaction=defend(event,batch.state,{usesMagic:false,isArea:false,rangedPhysical:event.kind==="AUTO_PROJECTILE"},state);
        const slot=activeBlockSlot(state,batch.state,other(event.owner),
          event.endsAtTick);
        const posture=slot?{kind:"DEFEND" as const,defense:"BLOCK" as const,

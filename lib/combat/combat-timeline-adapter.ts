@@ -165,8 +165,10 @@ export function compileCombatTimelineIntent(
       throw new Error("Solo una postura de construcción puede seleccionar cobertura.");
     if(reaction.defense==="DEFLECT"){
       if(!Number.isFinite(reaction.defenseAngle)||reaction.defenseAngle!<0||
-         reaction.defenseAngle!>=360||reaction.predictedCenter!==undefined)
-        throw new Error("El desvío necesita un ángulo válido, sin adivinación de área.");
+         reaction.defenseAngle!>=360||reaction.predictedCenter!==undefined&&
+           (!Number.isFinite(reaction.predictedCenter.x)||!Number.isFinite(reaction.predictedCenter.y)||
+           reaction.predictedCenter.x<0||reaction.predictedCenter.x>1||reaction.predictedCenter.y<0||reaction.predictedCenter.y>1))
+        throw new Error("El desvío necesita un ángulo y, para proyectiles, una predicción válidos.");
     }else if(reaction.defense==="DODGE"){
       const center=reaction.predictedCenter;
       if(!center||!Number.isFinite(center.x)||!Number.isFinite(center.y)||

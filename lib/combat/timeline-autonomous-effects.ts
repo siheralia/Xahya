@@ -18,7 +18,7 @@ import {fieldPosition} from "./field-plane.ts";
 import {weaponCopies,isolatePhysicalShadow}
  from "./timeline-basic-strike.ts";
 import {diffConstructionWorld} from "./timeline-construction-world.ts";
-import {assertEquipmentOnlyShadowStats} from "./timeline-equipment-replay.ts";
+import {assertEquipmentOnlyShadowStats,unarmedBlockWear} from "./timeline-equipment-replay.ts";
 import type {CombatSummon} from "./summons.ts";
 import {isDebuffStatus,reconcileSummonStatusStat,
  type StatusStat,type SummonStatus} from "./summon-status.ts";
@@ -103,6 +103,7 @@ export function coreEffect(
    throw new Error("La acción autónoma creó una construcción imprevista.");
  return {
    eventId:event.id,hpDamage,positionDelta,equipmentWear,
+   unarmedBlockWear:unarmedBlockWear(before,after),
    constructionWear:structures.wear,
    logs:after.log.filter(x=>x.kind!=="ROUND"&&x.kind!=="END").map(x=>({
      ...x,tick:event.endsAtTick,

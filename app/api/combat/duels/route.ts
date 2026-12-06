@@ -111,7 +111,7 @@ export async function GET() {
  const chars=canApprovePvP?all:own;
  const characters=chars.map(c=>({id:Number(c.id),name:String(c.name),mine:Number(c.userId)===Number(user.id)}));
  return NextResponse.json({characters,canApprovePvP,
-   experimentalV2Available:canApprovePvP});
+   experimentalV2Available:true});
 }
 function buildFighter(name:string, characterId:number|null, base:Record<string,number>,
  derived:Record<string,number>, weaponType:unknown="CUT", defenseType:unknown="SOLID",
@@ -164,11 +164,9 @@ export async function POST(req:Request) {
   player.heightMeters=Math.max(0.3,numeric((character as any).height,170)/100);
   player.unarmedReachMeters=Math.round(player.heightMeters*0.45*100)/100;
   const opponentId=Number(body?.opponentCharacterId??0);
-  // Explicit staff-only opt-in. PvP is managed at creation but its turns
-  // belong only to the two real character owners after that.
+  // All authenticated owners may opt into the shared clock for training.
+  // PvP creation and custom NPC stats remain management-only below.
   const experiment=body?.experimentalV2===true;
-  if(experiment&&!gm)
-    return NextResponse.json({error:"V2 experimental requiere permisos de gestión para iniciar el encuentro."},{status:403});
   let opponent:CombatFighter;
   let trainingDifficulty:ReturnType<typeof parseTrainingDifficulty>="INTERMEDIATE";
   if(!(Number.isSafeInteger(opponentId)&&opponentId>0)) {

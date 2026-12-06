@@ -91,11 +91,11 @@ export default function DuelLauncher({initialCharacterId}:{initialCharacterId:st
        <input type="checkbox" checked={experimentalV2} disabled={busy||loading}
          onChange={e=>setExperimentalV2(e.target.checked)}
          className="mt-1 accent-cyan-400"/>
-       <span><strong>Probar Combate V2 (laboratorio)</strong>
+       <span><strong>Probar Combate V2 (línea temporal)</strong>
          <span className="mt-1 block text-xs text-zinc-300">
-           Ticks compartidos, esquivas, familiares, habilidades aprobadas,
-           proyectiles y objetos reales. Contra otro personaje, cada dueño
-           actúa con sus permisos y las órdenes se ocultan hasta declararse.
+           Conserva la interfaz de combate original con ticks como tiempo compartido.
+           Modo en pruebas: algunas combinaciones de habilidades aún pueden
+           presentar incompatibilidades. En PvP autorizado, cada dueño declara sus acciones.
          </span>
        </span>
      </label>}

@@ -334,7 +334,15 @@ test("new encounter opt-in, private projection and V1 route separation are wired
  const read=load("app/api/combat/[id]/route.ts");
  const page=load("app/combat/[id]/page.tsx");
  const launcher=load("app/combat/DuelLauncher.tsx");
- assert.match(creation,/experiment&&!gm/);
+ assert.match(creation,/experimentalV2Available:true/);
+ assert.doesNotMatch(creation,/experiment\s*&&\s*!gm/);
+ // Opening V2 does not grant management permissions or control of another character.
+ assert.match(creation,/!character \|\| \(!gm && Number\(character.userId\)!==Number\(user.id\)\)/);
+ assert.match(creation,/if\(!gm\)return NextResponse\.json\(\{error:"El PvP requiere que un GM inicie el encuentro\."\}/);
+ assert.match(creation,/if\(gm && body\?\.npcStats/);
+ assert.match(route,/!ownsPlayer&&!accessInfo.gm/);
+ assert.match(route,/!ownsPlayer&&!ownsRival/);
+ assert.match(launcher,/useState\(false\)/);
  assert.match(creation,/newExperimentalTimeline\(initial,\{/);
  assert.match(creation,/lastAction:\{combatV1:state,/);
  assert.match(route,/UPDATE public\."combatSession" SET id=id/);

@@ -15,7 +15,7 @@ import type {
  TimelineCombatCommand,TimelinePreparedReaction,
 } from "./combat-timeline-adapter.ts";
 import type {Side} from "./turn-engine.ts";
-export type TimelineIncomingAttack={usesMagic:boolean;isArea:boolean;hybrid?:boolean};
+export type TimelineIncomingAttack={usesMagic:boolean;isArea:boolean;hybrid?:boolean;rangedPhysical?:boolean};
 export type ReactionLookup=(eventId:string,owner:Side)=>TimelineCombatCommand|undefined;
 
 export function preparedTimelineReactionAt(
@@ -38,9 +38,9 @@ export function timelineDefenseForImpact(
  if(!reaction)return none;
  const defense=reaction.defense;
  if((incoming.usesMagic||incoming.hybrid)&&
-   !["DODGE","ENDURE","MAGIC_FIELD","CONSTRUCTION"].includes(defense))return none;
+   !["DODGE","ENDURE","MAGIC_FIELD","CONSTRUCTION","COUNTER"].includes(defense))return none;
  if(!incoming.usesMagic&&!incoming.hybrid&&defense==="MAGIC_FIELD")return none;
- if(incoming.isArea&&["DEFLECT","COUNTER"].includes(defense))return none;
+ if(incoming.isArea&&defense==="DEFLECT")return none;
  if(defense==="CONSTRUCTION")
    return reaction.constructionId
      ?{kind:"DEFEND",defense:"CONSTRUCTION",constructionId:reaction.constructionId}
@@ -50,7 +50,9 @@ export function timelineDefenseForImpact(
      ...(reaction.predictedCenter?{predictedCenter:{...reaction.predictedCenter}}:{}),
      ...(reaction.dodgeDirection?{dodgeDirection:reaction.dodgeDirection}:{})};
  if(defense==="DEFLECT")
-   return {kind:"DEFEND",defense:"DEFLECT",defenseAngle:reaction.defenseAngle};
+   return incoming.rangedPhysical&&!reaction.predictedCenter?none:
+     {kind:"DEFEND",defense:"DEFLECT",defenseAngle:reaction.defenseAngle,
+       ...(reaction.predictedCenter?{predictedCenter:reaction.predictedCenter}:{})};
  if(defense==="COUNTER")
    return {kind:"DEFEND",defense:"COUNTER",
      counterMagic:reaction.counterMagic===true};

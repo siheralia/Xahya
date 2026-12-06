@@ -12,9 +12,18 @@ const cap = (v: number, min: number, max: number) => Math.max(min, Math.min(max,
 
 /** The training NPC varies the incoming strike orientation, not just its dice.
  * Points remain inside the combat editor's normalized [0,1] arena. */
-export function npcAttackTrajectory(random: NpcRandom, anchoredAt?: Point | null): Point[] {
+export function npcAttackTrajectory(random: NpcRandom, anchoredAt?: Point | null,attackType?:"CUT"|"BLUNT"|"PIERCE"): Point[] {
   const angle=cap(random(),0,0.999999)*Math.PI*2;
   const dx=Math.cos(angle)*0.35,dy=Math.sin(angle)*0.35;
+  // Blunt and piercing attacks require an endpoint inside the hitbox, not
+  // a cut that merely crosses it. Retain randomized orientation and anchor.
+  if(attackType==="BLUNT"||attackType==="PIERCE"){
+    const radius=attackType==="PIERCE"?.05:.12;
+    const end={x:.5+Math.cos(angle)*radius,y:.5+Math.sin(angle)*radius};
+    const start=anchoredAt??{x:.5-dx,y:.5-dy};
+    return [{...start},Math.hypot(end.x-start.x,end.y-start.y)<.001
+      ?{x:.5,y:.5}:end];
+  }
   if(anchoredAt) {
     // Do not teleport the NPC's weapon stroke. Keep the inherited starting
     // point exactly, then draw toward a randomized reachable endpoint.
@@ -116,6 +125,17 @@ export function chooseNpcReaction(state: CombatState, random: NpcRandom): Extrac
     const plan=basicCounterAttack(state,"NPC",false);
     if(plan)return {kind:"DEFEND",defense:"COUNTER",counterMagic:plan.usesMagic===true};
   }
+  return chooseNpcPhysicalDefense(state,random,state.pending.attackType,
+    ()=>tangentGuardAngle(state.pending!.trajectory));
+}
+
+/** Shared V1 weighted physical defense, with caller-supplied public/guessed angle. */
+export function chooseNpcPhysicalDefense(state:CombatState,random:NpcRandom,
+ attackType:CombatState["actors"]["NPC"]["attackType"],
+ angle:()=>number=()=>Math.floor(cap(random(),0,.999999)*360),
+):Extract<CombatCommand,{kind:"DEFEND"}>{
+ const npc=state.actors.NPC,attacker=state.actors.PLAYER;
+ const factor=matchupMultiplier(attackType,npc.defenseType);
   const dodgeChance = 1 - contestChance(attacker.precision,npc.dodge);
   const blockChance = contestChance(npc.constitution * factor,attacker.strength);
   const endureChance = contestChance(npc.constitution,attacker.strength);
@@ -134,7 +154,7 @@ export function chooseNpcReaction(state: CombatState, random: NpcRandom): Extrac
   for(const choice of choices) {
     ticket-=choice.weight;
     if(ticket<0)return choice.defense==="DEFLECT"
-      ? {kind:"DEFEND",defense:"DEFLECT",defenseAngle:tangentGuardAngle(state.pending.trajectory)}
+      ? {kind:"DEFEND",defense:"DEFLECT",defenseAngle:angle()}
       : {kind:"DEFEND",defense:choice.defense};
   }
   return {kind:"DEFEND",defense:"DODGE"};
@@ -181,7 +201,7 @@ export function chooseTrainingNpcAction(next:CombatState,random:NpcRandom,
          :plan.usesMagic||plan.attackArea
           ?{areaCenter:{x:0.4+0.2*cap(random(),0,0.999999),y:0.4+0.2*cap(random(),0,0.999999)},
             ...(["STRIP","CONE","SWEEP"].includes(String(plan.attackArea?.shape))?{areaAngleDegrees:Math.floor(cap(random(),0,0.999999)*360)}:{})}
-          :{trajectory:npcAttackTrajectory(random,physicalAttackStart(next,"NPC",source)),attackSource:source}
+          :{trajectory:npcAttackTrajectory(random,physicalAttackStart(next,"NPC",source),plan.attackType),attackSource:source}
         :{};
       return {command:{kind:"CAST_SKILL",skillId:plan.id,
         ...aim,requestId:"npc-skill-"+requestKey+"-"+plan.id},approvedSkill:plan};
@@ -239,7 +259,7 @@ export function chooseTrainingNpcAction(next:CombatState,random:NpcRandom,
             trajectory:mirrorTarget?[
               physicalAttackStart(next,"NPC",attackSource)??{x:cap(mirrorTarget.center.x-0.3,0,1),y:mirrorTarget.center.y},
               {...mirrorTarget.center}
-            ]:npcAttackTrajectory(random,physicalAttackStart(next,"NPC",attackSource)),
+            ]:npcAttackTrajectory(random,physicalAttackStart(next,"NPC",attackSource),weapon?.attackType??"BLUNT"),
             targetConstructionId:mirrorTarget?.id}};
     }
 }

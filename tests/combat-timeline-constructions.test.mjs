@@ -199,9 +199,13 @@ test("two solid walls cannot materialize in the same occupied location",()=>{
  const batch=completeNextTimelineBatch(clock);
  const a={...wall("alpha"),owner:"PLAYER",fieldPosition:{x:3,y:0}};
  const b={...wall("beta"),owner:"NPC",fieldPosition:{x:3,y:0}};
- assert.throws(()=>commitAuthorizedTimelineBatch(c,batch,[
-   {eventId:"cast-one",constructionsCreated:[a]},
-   {eventId:"cast-two",constructionsCreated:[b]},
- ]),/solapan/);
+ const effects=[{eventId:"cast-one",constructionsCreated:[a]},
+   {eventId:"cast-two",constructionsCreated:[b]}];
+ for(const order of [effects,[...effects].reverse()]){
+   const result=commitAuthorizedTimelineBatch(c,batch,order);
+   assert.equal(result.tick,10);
+   assert.equal(result.constructions.length,0);
+   assert.equal(result.log.filter(l=>l.summary.includes("no pudo materializar")).length,2);
+ }
  assert.equal(c.constructions.length,0);
 });

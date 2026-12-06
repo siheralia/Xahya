@@ -3,7 +3,8 @@
  * inventory or skill-resource tables. The API supplies server dice and
  * serializes the combat snapshot and declaration escrow in one DB row.
  */
-import {fieldDistance} from "./field-plane.ts";
+import {chooseTrainingNpcAction,type NpcRandom} from "./npc-policy.ts";
+import {isTimelineNumericSupport} from "./approved-support-activation.ts";
 import {actionPoints,type CombatState} from "./turn-engine.ts";
 import {pendingTimelineSides,timelineRoundOf} from "./action-timeline.ts";
 import {assertBasicTimelineEligible,resolveBasicTimelineWindow,
@@ -245,17 +246,10 @@ export function parseExperimentalV2Command(raw:unknown):TimelineCombatCommand{
 }
 
 /** NPC choices are always server-generated, with no player-supplied commands. */
-export function experimentalTrainingNpcCommand(state:CombatState):TimelineCombatCommand{
- const npc=state.actors.NPC;
- if(npc.hp<=0||state.actors.PLAYER.hp<=0)return {kind:"WAIT"};
- const distance=fieldDistance(npc,state.actors.PLAYER);
- if(distance>.65){
-   const maxMeters=Math.max(1,Math.round(npc.race/10));
-   return {kind:"MOVE",direction:"TOWARD",
-     meters:Math.min(maxMeters,Math.max(.1,distance-.5))};
- }
- return {kind:"ATTACK",attackType:"BLUNT",attackSource:"FIST_RIGHT",
-   trajectory:[{x:.1,y:.5},{x:.5,y:.5}]};
+export function experimentalTrainingNpcCommand(state:CombatState,random:NpcRandom=Math.random):TimelineCombatCommand{
+ if(state.actors.NPC.hp<=0||state.actors.PLAYER.hp<=0)return {kind:"WAIT"};
+ return chooseTrainingNpcAction(state,random,"preview",
+   plan=>plan.category==="OFFENSE"||!!plan.approvedActivation||isTimelineNumericSupport(plan)).command;
 }
 
 export function newExperimentalTimeline(
@@ -284,7 +278,7 @@ export function newExperimentalTimeline(
  * impact or charge a player reaction; player still gets their own action slot.
  */
 export function reserveNextTrainingNpcIntent(
- combat:CombatState,original:TimelineDeclarationSession,
+ combat:CombatState,original:TimelineDeclarationSession,random:NpcRandom=Math.random,
 ):TimelineDeclarationSession{
  if(combat.status!=="ACTIVE"||
    !pendingTimelineSides(original.clock).includes("NPC"))return original;
@@ -295,10 +289,14 @@ export function reserveNextTrainingNpcIntent(
  const limit=actor.apLimitsByRound?.[currentRound]??(
    Object.hasOwn(actor.spentApByRound,currentRound)||currentRound==="1"
      ?actor.apLimitPerRound:actionPoints(combat.actors.NPC.constitution));
- const command=spent>=limit
-   ?{kind:"WAIT" as const}:experimentalTrainingNpcCommand(combat);
- return declareTimelineCommand(original,combat,"NPC",command,
-   "NPC_AUTO:"+original.clock.nextSequence);
+ const id="NPC_AUTO:"+original.clock.nextSequence;
+ if(spent>=limit||combat.actors.NPC.hp<=0||combat.actors.PLAYER.hp<=0)
+   return declareTimelineCommand(original,combat,"NPC",{kind:"WAIT"},id);
+ const decision=chooseTrainingNpcAction(combat,random,id,
+   plan=>plan.category==="OFFENSE"||!!plan.approvedActivation||isTimelineNumericSupport(plan));
+ return declareTimelineCommand(original,combat,"NPC",decision.command,id,
+   decision.approvedSkill?{approvedSkill:decision.approvedSkill}:{});
+
 }
 
 /** Drive independent NPC actions while a player command is in progress.

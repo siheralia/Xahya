@@ -19,6 +19,7 @@ const object=(o:unknown):o is Record<string,unknown>=>
   !!o&&typeof o==="object"&&!Array.isArray(o);
 const keys=(o:Record<string,unknown>,allowed:string[])=>
   Object.keys(o).every(key=>allowed.includes(key));
+const defenseMove=(p:unknown)=>object(p)&&keys(p,["x","y"])&&typeof p.x==="number"&&typeof p.y==="number"&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.hypot(p.x,p.y)>=.01&&Math.hypot(p.x,p.y)<=1.000001;
 const position=(p:unknown):p is {x:number;y:number}=>
   object(p)&&typeof p.x==="number"&&typeof p.y==="number"&&
   Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&
@@ -50,13 +51,15 @@ export function parseExperimentalV2Command(raw:unknown):TimelineCombatCommand{
      return wrong();
    return raw as TimelineCombatCommand;
  case "GUARD":
-   if(!keys(raw,["kind","weaponSlot"])||
-      !["MAIN_HAND","OFF_HAND"].includes(String(raw.weaponSlot)))
+   if(!keys(raw,["kind","weaponSlot","planarMove"])||
+      !["MAIN_HAND","OFF_HAND"].includes(String(raw.weaponSlot))||raw.planarMove!==undefined&&!defenseMove(raw.planarMove))
      return wrong();
    return raw as TimelineCombatCommand;
  case "PREPARE_REACTION":
    if(!keys(raw,["kind","defense","defenseAngle","predictedCenter",
-     "dodgeDirection","counterMagic","constructionId"])||
+     "dodgeDirection","counterMagic","constructionId","planarMove","weaponSlot"])||
+     raw.planarMove!==undefined&&!defenseMove(raw.planarMove)||
+     raw.weaponSlot!==undefined&&(!["MAIN_HAND","OFF_HAND"].includes(String(raw.weaponSlot))||raw.dodgeDirection!=="WEAPON")||
      !["BLOCK","DODGE","ENDURE","REPEL","DEFLECT","MAGIC_FIELD","COUNTER","CONSTRUCTION"].includes(String(raw.defense))||
      raw.constructionId!==undefined&&
        (typeof raw.constructionId!=="string"||
@@ -67,7 +70,7 @@ export function parseExperimentalV2Command(raw:unknown):TimelineCombatCommand{
        (typeof raw.defenseAngle!=="number"||!Number.isFinite(raw.defenseAngle))||
      raw.counterMagic!==undefined&&typeof raw.counterMagic!=="boolean"||
      raw.dodgeDirection!==undefined&&
-       !["TOWARD","AWAY"].includes(String(raw.dodgeDirection)))
+       !["TOWARD","AWAY","WEAPON"].includes(String(raw.dodgeDirection)))
      return wrong();
    return raw as TimelineCombatCommand;
  case "BOOST_KARMA":{

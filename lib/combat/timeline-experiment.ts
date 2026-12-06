@@ -335,7 +335,10 @@ export function reserveNextTrainingNpcIntent(
  }
  const decision=chooseTrainingNpcAction(combat,random,id,
    plan=>plan.category==="OFFENSE"||!!plan.approvedActivation||isTimelineNumericSupport(plan));
- return declareTimelineCommand(original,combat,"NPC",decision.command,id,
+ const command=decision.command.kind==="ATTACK"&&decision.command.rangedPhysical
+   ?{...decision.command,projectileHeights:{launchMeters:1.5,impactMeters:1.5}}
+   :decision.command;
+ return declareTimelineCommand(original,combat,"NPC",command,id,
    decision.approvedSkill?{approvedSkill:decision.approvedSkill}:{});
 
 }

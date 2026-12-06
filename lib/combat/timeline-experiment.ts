@@ -3,7 +3,9 @@
  * inventory or skill-resource tables. The API supplies server dice and
  * serializes the combat snapshot and declaration escrow in one DB row.
  */
-import {chooseTrainingNpcAction,type NpcRandom} from "./npc-policy.ts";
+import {chooseTrainingNpcAction,chooseNpcPhysicalDefense,type NpcRandom} from "./npc-policy.ts";
+import {fieldDistance} from "./field-plane.ts";
+import {offhandArmorShield} from "../items/combat-wearables.ts";
 import {isTimelineNumericSupport} from "./approved-support-activation.ts";
 import {actionPoints,type CombatState} from "./turn-engine.ts";
 import {pendingTimelineSides,timelineRoundOf} from "./action-timeline.ts";
@@ -292,6 +294,42 @@ export function reserveNextTrainingNpcIntent(
  const id="NPC_AUTO:"+original.clock.nextSequence;
  if(spent>=limit||combat.actors.NPC.hp<=0||combat.actors.PLAYER.hp<=0)
    return declareTimelineCommand(original,combat,"NPC",{kind:"WAIT"},id);
+ // The V1 weights are shared, but the clock requires an anticipatory
+ // choice. Never read the player's private declaration or exact aim.
+ const npc=combat.actors.NPC,profile=combat.trainingNpc?.difficulty;
+ const previousAttack=combat.log.findLast(l=>l.by==="PLAYER"&&l.kind==="ATTACK");
+ const attacked=combat.log.some(l=>l.by==="NPC"&&l.kind==="ATTACK"&&
+   l.tick>=(Number(currentRound)-1)*100);
+ const chance=profile==="AGGRESSIVE"?.15:profile==="ENDURANCE"?.45:
+   profile==="ADVANCED"?.35:profile==="BASIC"?.15:.25;
+ if(profile&&attacked&&limit-spent>=2&&previousAttack&&
+   (previousAttack.usesMagic||fieldDistance(npc,combat.actors.PLAYER)<=2)&&random()<chance){
+   let reaction:TimelineCombatCommand;
+   if(previousAttack.usesMagic){
+     const pick=random();
+     reaction=pick<.5?{kind:"PREPARE_REACTION",defense:"DODGE",
+       predictedCenter:{x:random(),y:random()}}:
+       pick<.85&&(combat.mana?.NPC?.current??0)>0
+         ?{kind:"PREPARE_REACTION",defense:"MAGIC_FIELD"}
+         :{kind:"PREPARE_REACTION",defense:"ENDURE"};
+   }else{
+     const chosen=chooseNpcPhysicalDefense(combat,random,
+       previousAttack.attackType??combat.actors.PLAYER.attackType);
+     if(chosen.defense==="BLOCK"){
+       const shield=offhandArmorShield(npc.equippedWearables);
+       const slot=(npc.offhandWeapon?.durability??(npc.offhandWeapon?100:shield?.durability??0))>0
+         ?"OFF_HAND" as const:npc.equippedWeapon&&(npc.equippedWeapon.durability??100)>0
+         ?"MAIN_HAND" as const:undefined;
+       reaction=slot?{kind:"GUARD",weaponSlot:slot}:
+         {kind:"PREPARE_REACTION",defense:npc.equippedWeapon||npc.offhandWeapon||shield?"ENDURE":"BLOCK"};
+     }else if(chosen.defense==="DEFLECT")
+       reaction={kind:"PREPARE_REACTION",defense:"DEFLECT",defenseAngle:chosen.defenseAngle??90};
+     else if(chosen.defense==="DODGE")
+       reaction={kind:"PREPARE_REACTION",defense:"DODGE",predictedCenter:{x:random(),y:random()}};
+     else reaction={kind:"PREPARE_REACTION",defense:chosen.defense==="REPEL"?"REPEL":"ENDURE"};
+   }
+   return declareTimelineCommand(original,combat,"NPC",reaction,id);
+ }
  const decision=chooseTrainingNpcAction(combat,random,id,
    plan=>plan.category==="OFFENSE"||!!plan.approvedActivation||isTimelineNumericSupport(plan));
  return declareTimelineCommand(original,combat,"NPC",decision.command,id,

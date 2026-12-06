@@ -1672,7 +1672,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
     <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4" role="group" aria-label="Defensas anticipadas">
      {options.filter(option=>option.value!=="CONSTRUCTION"||defenderBlocks.length>0).map(option=>{
       const DefenseIcon=defenseIcons[option.value];
-      const inactive=option.value==="BLOCK"&&!activeBlockSlot||
+      const inactive=option.value==="BLOCK"&&!activeBlockSlot&&Boolean(actor?.equippedWeapon||actor?.offhandWeapon||offhandShield)||
        option.value==="CONSTRUCTION"&&!chosenDefenseConstruction||
        option.value==="COUNTER"&&!counterPlan||
        option.value==="MAGIC_FIELD"&&(state.mana?.[side]?.current??0)<1;
@@ -1742,7 +1742,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
      Priorizar magia en el contraataque
     </label>}
     <button type="button" disabled={!ready||busy||
-     defense==="BLOCK"&&!activeBlockSlot||
+     defense==="BLOCK"&&!activeBlockSlot&&Boolean(actor?.equippedWeapon||actor?.offhandWeapon||offhandShield)||
      defense==="DODGE"&&(!predictedCenter||(temporalDodgeMoves&&remainingClockPa<2))||
      defense==="COUNTER"&&!counterPlan||
      defense==="MAGIC_FIELD"&&(state.mana?.[side]?.current??0)<1||

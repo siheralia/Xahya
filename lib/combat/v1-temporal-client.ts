@@ -90,7 +90,8 @@ export function v1IntentToTimeline(
    }
    if(d.defense==="DEFLECT")
      return {kind:"PREPARE_REACTION",defense:"DEFLECT",
-       defenseAngle:d.defenseAngle??90,...movement};
+       defenseAngle:d.defenseAngle??90,...movement,
+       ...(d.predictedCenter?{predictedCenter:d.predictedCenter}:{})};
    if(d.defense==="COUNTER")
      return {kind:"PREPARE_REACTION",defense:"COUNTER",
        counterMagic:d.counterMagic??false,...movement};

@@ -1461,7 +1461,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
         </option>)}
        </select>
        <span className="mt-1 block text-xs text-zinc-400">{temporal
-        ?"Puedes dirigir golpes físicos y magia básica a criaturas o espejos. Los proyectiles y algunas habilidades contra objetivos secundarios siguen pendientes de su recorrido temporal."
+        ?"Puedes dirigir golpes físicos, magia básica, disparos y armas arrojadas a criaturas o espejos. Las habilidades compatibles también pueden seleccionarlos."
         :"Puedes atacar invocaciones para reducir su integridad y destruirlas al llegar a su límite de impactos. Los espejos siguen reflejando magia."}</span>
       </label>}
       <p className="mb-2 text-xs text-zinc-400">{attackMode==="MAGIC_AREA"

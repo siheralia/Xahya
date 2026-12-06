@@ -435,7 +435,7 @@ function microResistanceMultiplier(state:CombatState,side:Side):number {
     throw new Error("Multiplicador de resistencia fuera de límites.");
   return factor;
 }
-function dispatchCombatMicroEvent(state:CombatState,side:Side,
+export function dispatchCombatMicroEvent(state:CombatState,side:Side,
   trigger:"DAMAGE_RESOLVED"|"TURN_START",event?:Record<string,number>):void{
   const runtime=state.microEffects;
   const definitions=microForSide(state,side);

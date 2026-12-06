@@ -158,7 +158,7 @@ export function simulateBasicPhysicalTimelineHit(
  // validation. Never give an originally out-of-range attack a free hit.
  const targetAtImpact=fieldPosition(shadow.actors[target]);
  const attackerAtImpact=fieldPosition(shadow.actors[attacker]);
- const during=clock.events.filter(e=>e.kind==="REACT"&&e.owner===target&&
+ const during=clock.events.filter(e=>["REACT","BLOCK"].includes(e.kind)&&e.owner===target&&
    e.status!=="INTERRUPTED"&&e.evasionVector&&
    e.startsAtTick<event.endsAtTick&&e.endsAtTick>event.startsAtTick);
  const drift=during.reduce((sum,e)=>{

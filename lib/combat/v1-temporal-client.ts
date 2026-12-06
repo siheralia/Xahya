@@ -68,36 +68,34 @@ export function v1IntentToTimeline(
  if(command.kind==="ADVANCE")return {kind:"ADVANCE"};
  if(command.kind==="DEFEND"){
    const d=command;
+   const movement=d.planarMove?{planarMove:{...d.planarMove}}:{};
    if(d.defense==="BLOCK"){
-     if(!d.weaponSlot)return {kind:"PREPARE_REACTION",defense:"BLOCK"};
-     return {kind:"GUARD",weaponSlot:d.weaponSlot};
+     if(!d.weaponSlot)return {kind:"PREPARE_REACTION",defense:"BLOCK",...movement};
+     return {kind:"GUARD",weaponSlot:d.weaponSlot,...movement};
    }
    if(d.defense==="NONE")return {kind:"WAIT"};
    if(d.defense==="CONSTRUCTION"){
      if(!d.constructionId)
        throw new Error("Selecciona tu bloque defensivo antes de preparar la postura.");
      return {kind:"PREPARE_REACTION",defense:"CONSTRUCTION",
-       constructionId:d.constructionId};
+       constructionId:d.constructionId,...movement};
    }
-   if(d.planarMove!==undefined)
-     throw new Error("El movimiento de defensa debe reservarse como esquiva temporal; no se puede añadir gratis.");
    if(d.defense==="DODGE"){
      if(!d.predictedCenter)
        throw new Error("Marca una predicción de impacto antes de preparar la esquiva.");
-     if(d.dodgeDirection==="WEAPON")
-       throw new Error("Esquivar hacia un arma arrojada requiere una trayectoria temporal autorizada.");
      return {kind:"PREPARE_REACTION",defense:"DODGE",
-       predictedCenter:d.predictedCenter,
-       ...(d.dodgeDirection?{dodgeDirection:d.dodgeDirection}:{})};
+       predictedCenter:d.predictedCenter,...movement,
+       ...(d.dodgeDirection?{dodgeDirection:d.dodgeDirection}:{}) ,
+       ...(d.dodgeDirection==="WEAPON"&&d.weaponSlot?{weaponSlot:d.weaponSlot}:{})};
    }
    if(d.defense==="DEFLECT")
      return {kind:"PREPARE_REACTION",defense:"DEFLECT",
-       defenseAngle:d.defenseAngle??90};
+       defenseAngle:d.defenseAngle??90,...movement};
    if(d.defense==="COUNTER")
      return {kind:"PREPARE_REACTION",defense:"COUNTER",
-       counterMagic:d.counterMagic??false};
+       counterMagic:d.counterMagic??false,...movement};
    if(d.defense==="ENDURE"||d.defense==="REPEL"||d.defense==="MAGIC_FIELD")
-     return {kind:"PREPARE_REACTION",defense:d.defense};
+     return {kind:"PREPARE_REACTION",defense:d.defense,...movement};
    throw new Error("La defensa no está admitida por la línea temporal.");
  }
  if(command.kind==="BOOST_KARMA")

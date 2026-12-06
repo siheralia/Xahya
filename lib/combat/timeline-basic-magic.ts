@@ -111,7 +111,9 @@ export function simulateBasicMagicTimelineHit(
  // V1 shadows charge once per strike; do NOT copy that per-hit charge.
  const defenderManaDelta=(combat.mana?.[target]?.current??NaN)-
    (resolved.mana?.[target]?.current??NaN);
- if(defenderManaDelta!==(preparedDefense.defense==="MAGIC_FIELD"?1:0))
+ if(preparedDefense.defense==="COUNTER"?
+   !Number.isSafeInteger(defenderManaDelta)||defenderManaDelta<0||defenderManaDelta>1:
+   defenderManaDelta!==(preparedDefense.defense==="MAGIC_FIELD"?1:0))
    throw new Error("El hechizo alteró recursos del objetivo sin autorización.");
  const logs=resolved.log.filter(x=>x.kind!=="ROUND"&&x.kind!=="END")
    .map(entry=>({...entry,tick:event.endsAtTick,
@@ -119,6 +121,12 @@ export function simulateBasicMagicTimelineHit(
  const structures=diffConstructionWorld(combat.constructions,resolved.constructions);
  if(structures.created.length)
    throw new Error("La magia creó un objeto sin autorización de invocación.");
- return {eventId:event.id,hpDamage,equipmentWear,positionDelta,
-   constructionWear:structures.wear,manaSpent:{[owner]:actualSpent},logs};
+ const physicalStrokes:NonNullable<AuthorizedTimelineEffect["physicalStrokes"]>=[];
+ if(preparedDefense.defense==="COUNTER")for(const [source,end] of Object.entries(resolved.physicalPathEnds?.[target]??{})){
+   if(end&&["MAIN_HAND","OFF_HAND","FIST_RIGHT","FIST_LEFT","KICK"].includes(source))
+     physicalStrokes.push({owner:target,source:source as import("./turn-engine.ts").PhysicalAttackSource,end:{...end}});
+ }
+ return {eventId:event.id,hpDamage,equipmentWear,positionDelta,physicalStrokes,
+   constructionWear:structures.wear,manaSpent:{[owner]:actualSpent,
+   ...(preparedDefense.defense==="COUNTER"&&defenderManaDelta?{[target]:defenderManaDelta}:{})},logs};
 }

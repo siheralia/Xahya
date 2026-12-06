@@ -246,7 +246,7 @@ export async function resolveBasicTimelineWindow(
  const defend=(
    event:TimelineEvent,batchState:ContinuousCombatTimeline,
    incoming:{usesMagic:boolean;isArea:boolean;hybrid?:boolean;rangedPhysical?:boolean},
-   snapshot:CombatState,
+   snapshot:CombatState,mirrorCreation=false,
  )=>{
    const rival=other(event.owner);
    const reaction=preparedTimelineReactionAt(batchState,rival,
@@ -272,7 +272,7 @@ export async function resolveBasicTimelineWindow(
      // strikes arriving at the same tick or in separate world batches.
      const basic=basicCounterAttack(snapshot,rival,
        posture.counterMagic===true);
-     if(!actualEvent||countered.has(actualEvent.id)||
+     if(mirrorCreation||!actualEvent||countered.has(actualEvent.id)||
         event.kind==="AUTO_SUMMON"||event.kind==="AUTO_MIRROR"||
         event.kind==="AUTO_PROJECTILE"||
         !basic||
@@ -340,7 +340,8 @@ export async function resolveBasicTimelineWindow(
            command,plan);
        if(plan.category==="CONSTRUCTION"){
          const strike=makeDice(),defense=makeDice();
-         const reaction=defend(event,batch.state,{usesMagic:Boolean(plan.mirror),isArea:false},state);
+         if(!plan.mirror)return simulateApprovedTimelineConstruction(state,batch.state,event,command,plan,strike,defense);
+         const reaction=defend(event,batch.state,{usesMagic:true,isArea:false},state,true);
          const effect=simulateApprovedTimelineConstruction(state,batch.state,event,
            command,plan,strike,defense,reaction.posture);
          return collect(effect,reaction);

@@ -1777,7 +1777,7 @@ export default function CombatEncounter({id,mode="LEGACY"}:{id:string;mode?:"LEG
      }}
      className="mt-4 w-full rounded-lg bg-amber-400 px-4 py-3 font-semibold text-zinc-950 disabled:opacity-35">
      {defense==="NONE"?"Esperar sin reaccionar":"Preparar "+(options.find(x=>x.value===defense)?.label.toLowerCase()??"defensa")+
-      ((defense==="DODGE"&&temporalDodgeMoves)||(temporalDrawnDefense&&drawnMovement&&defense!=="COUNTER"&&defense!=="NONE")?" · 2 PA":" · 1 PA")}
+      ((defense==="DODGE"&&temporalDodgeMoves)||(temporalDrawnDefense&&drawnMovement&&defense!=="COUNTER")?" · 2 PA":" · 1 PA")}
     </button>
     {defense==="DODGE"&&temporalDodgeMoves&&remainingClockPa<2&&<p role="status" className="mt-2 text-xs text-amber-300">
      Esquivar con desplazamiento requiere 2 PA. Desmarca el desplazamiento para esquivar con 1 PA o espera.

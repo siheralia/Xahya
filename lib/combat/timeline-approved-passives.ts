@@ -11,8 +11,8 @@
  * then advanced once per contact, in deterministic event order, inside the
  * same atomic batch. No client-supplied graph, delta, or tick is accepted.
  */
-import type {CombatLog,CombatState,Side} from "./turn-engine.ts";
-import {executeMicroEvent,type EffectContainer} from "../effects/micro-modules.ts";
+import {dispatchCombatMicroEvent,type CombatLog,type CombatState,type Side} from "./turn-engine.ts";
+import type {EffectContainer} from "../effects/micro-modules.ts";
 const sides=["PLAYER","NPC"] as const;
 
 function approvedDefinition(effect:EffectContainer):boolean{
@@ -89,47 +89,11 @@ export function assertApprovedV2Passives(state:CombatState):void{
  }
 }
 
-function run(
- state:CombatState,side:Side,trigger:"TURN_START"|"DAMAGE_RESOLVED",
- payload?:Record<string,number>,
-):void{
- const runtime=state.microEffects;
- if(!runtime)return;
- const defs=runtime.definitions[side]??[];
- if(!defs.some(x=>x.trigger===trigger))return;
- if(runtime.sequence>=1_000_000_000-1)
-   throw new Error("Demasiadas activaciones pasivas en la sesión.");
- const actor=state.actors[side];
- const result=executeMicroEvent(runtime.state,defs,{
-   eventId:"CombatEvent"+(++runtime.sequence),ownerId:side==="PLAYER"?1:2,
-   trigger,stats:{HP:actor.hp,MAX_HP:actor.maxHp,STR:actor.strength,
-     PHYSICAL_DEFENSE:actor.physicalDefense,MAGIC_DEFENSE:actor.magicDefense},
-   event:payload,
- });
- if(trigger==="DAMAGE_RESOLVED"&&result.intents.length)
-   throw new Error("Una pasiva de mitigación no puede emitir efectos adicionales.");
- if(trigger==="TURN_START"){
-   if(result.intents.some(x=>x.kind!=="HEAL"))
-     throw new Error("La regeneración intentó aplicar un efecto no autorizado.");
-   for(const intent of result.intents){
-     if(intent.kind!=="HEAL"||intent.applied<=0)continue;
-     actor.hp=result.hp;
-     const log:CombatLog={kind:"REGEN",tick:state.tick,by:side,
-       healingPoints:intent.applied,
-       summary:actor.name+" regeneró "+intent.applied+" HP al comenzar el turno"};
-     state.log.push(log);
-     state.narrativeHistory??=[];
-     state.narrativeHistory.push(log);
-   }
- }
- runtime.state=result.state;
-}
-
 /** Called only while crossing actual 100-tick turn boundaries, after
  * status expiry and upkeep and BEFORE simultaneous attacks finish. */
 export function applyV2ApprovedPassiveRoundStart(state:CombatState):void{
  assertApprovedV2Passives(state);
- for(const side of sides)run(state,side,"TURN_START");
+ for(const side of sides)dispatchCombatMicroEvent(state,side,"TURN_START");
 }
 
 /** Contact is from a completed trusted hit, never inferred from an HTTP
@@ -146,7 +110,7 @@ export function applyV2ApprovedPassiveContact(
  const prevented=entry.mitigatedByResistance;
  if(typeof prevented!=="number"||!Number.isFinite(prevented)||prevented<0)
    throw new Error("Daño mitigado inválido para el micromódulo pasivo.");
- run(state,entry.against,"DAMAGE_RESOLVED",{
+ dispatchCombatMicroEvent(state,entry.against,"DAMAGE_RESOLVED",{
    MITIGATED_DAMAGE:prevented,
    APPLIED_DAMAGE:Math.max(0,entry.damage??0),
    UNPROTECTED_DAMAGE:Math.max(0,entry.damage??0)+prevented,

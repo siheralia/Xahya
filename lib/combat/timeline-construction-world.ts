@@ -100,11 +100,7 @@ export function simulateApprovedTimelineConstruction(
      "constructionFootprintRadiusMeters","constructionSolidHeightMeters",
      "constructionForm","constructionLabel"].includes(k)))
    throw new Error("La creación requiere un plan y coordenadas oficiales.");
- if((combat.constructions?.length??0)>=120||
-   (combat.summons?.length??0)>0||
-   (combat.droppedWeapons?.length??0)>0||
-   Object.values(combat.microEffects?.definitions??{}).some(v=>v?.length))
-   throw new Error("Hay entidades que necesitan un resolutor de interacción avanzado.");
+
  const owner=event.owner,target=other(owner);
  const mana=combat.mana?.[owner]?.current;
  if(mana===undefined||!Number.isFinite(mana)||mana<plan.cost)
@@ -118,7 +114,8 @@ export function simulateApprovedTimelineConstruction(
  };
  const shadow=isolatePhysicalShadow(combat,owner,event.endsAtTick);
  shadow.round=round;
- const launched=applyResolvedCombatSkill(shadow,owner,plan,{
+ let launched:CombatState;
+ try{launched=applyResolvedCombatSkill(shadow,owner,plan,{
    requestId:command.requestId,areaCenter:command.areaCenter,
    constructionFieldPoint:command.constructionFieldPoint,
    constructionHeightMeters:command.constructionHeightMeters,
@@ -126,13 +123,26 @@ export function simulateApprovedTimelineConstruction(
    constructionSolidHeightMeters:command.constructionSolidHeightMeters,
    constructionForm:command.constructionForm,
    constructionLabel:command.constructionLabel,
- },hitDice);
+ },hitDice);}catch(error){
+   // A target position can become occupied while a cast is pending. A
+   // completed, paid cast fails without rolling back unrelated impacts.
+   if(!(error instanceof Error)||!["No puedes crear un bloque sólido dentro de un combatiente.","Hay demasiadas construcciones activas."].includes(error.message))throw error;
+   return {eventId:event.id,manaSpent:{[owner]:plan.cost},
+     skillCooldowns:[{owner,skillId:plan.id,nextAvailableRound:plan.oncePerCombat?-1:
+       plan.cooldownRounds>0?round+plan.cooldownRounds+1:0}],
+     logs:[{kind:"SKILL",tick:event.endsAtTick,by:owner,skillId:plan.id,skillName:plan.name,
+       manaCost:plan.cost,summary:combat.actors[owner].name+" no pudo materializar "+plan.name+": "+error.message}]};
+ }
  if(Boolean(launched.pending)!==Boolean(plan.mirror))
    throw new Error("La creación dejó un ataque inesperado pendiente.");
  const resolved=plan.mirror
    ?applyCombatCommand(launched,target,preparedDefense,defenseDice):launched;
  if(resolved.pending)
    throw new Error("El espejo no pudo resolver su primer rayo.");
+ if(JSON.stringify(combat.summons??[])!==JSON.stringify(resolved.summons??[])||
+    JSON.stringify(combat.droppedWeapons??[])!==JSON.stringify(resolved.droppedWeapons??[])||
+    JSON.stringify(combat.combatCharges??{})!==JSON.stringify(resolved.combatCharges??{}))
+   throw new Error("La creación alteró entidades o cargas ajenas.");
  const constructionDelta=diffConstructionWorld(
    combat.constructions,resolved.constructions);
  if(constructionDelta.created.length!==1||

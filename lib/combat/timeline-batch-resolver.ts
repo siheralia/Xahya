@@ -24,6 +24,7 @@ import {upkeepTimelineSummonsAtRound} from "./timeline-summon-world.ts";
 import {applyResolvedKarmaBoost,applyWeaponSelfRepairAtRoundStart,clearKarmaBoostsAtCombatEnd} from "./turn-engine.ts";
 import {assertApprovedV2Passives,applyV2ApprovedPassiveRoundStart,
  applyV2ApprovedPassiveContact} from "./timeline-approved-passives.ts";
+import {offhandArmorShield} from "../items/combat-wearables.ts";
 import {applyTimelineEquipmentWear} from "./timeline-equipment-replay.ts";
 import type {StatusStat} from "./summon-status.ts";
 import type {TimelineBatch,TimelineEvent} from "./action-timeline.ts";
@@ -39,6 +40,7 @@ export type AuthorizedTimelineEffect={
   /** Heal values are resolved at the same instant as damage. */
   hpHealing?:Partial<Record<Side,number>>;
   equipmentWear?:CopyWear[];
+  unarmedBlockWear?:Partial<Record<Side,number>>;
   /** Launch stores an independent frozen projectile, no immediate damage. */
   projectilesLaunched?:TimelineFlyingProjectile[];
   /** Impact consumes one launched projectile, with optional wear on its copy. */
@@ -148,7 +150,7 @@ export function prepareTimelineImpactSnapshot(
  let previousMotionTick=original.tick;
  const moveDodgersUntil=(tick:number)=>{
    for(const event of batch.state.events){
-     if(event.kind!=="REACT"||!event.evasionVector||
+     if(!["REACT","BLOCK"].includes(event.kind)||!event.evasionVector||
         event.status==="INTERRUPTED")continue;
      const duration=event.endsAtTick-event.startsAtTick;
      if(duration<=0)continue;
@@ -234,6 +236,7 @@ export function commitAuthorizedTimelineBatch(
  const snapshot=prepareTimelineImpactSnapshot(original,batch);
  const damages:Record<Side,number>={PLAYER:0,NPC:0};
  const healing:Record<Side,number>={PLAYER:0,NPC:0};
+ const bareWear:Record<Side,number>={PLAYER:0,NPC:0};
  const wear=new Map<string,{owner:Side;characterItemId:number;amount:number}>();
  const launches:TimelineFlyingProjectile[]=[];
  const impacts:NonNullable<AuthorizedTimelineEffect["projectilesImpacted"]>=[];
@@ -540,7 +543,7 @@ export function commitAuthorizedTimelineBatch(
    for(const recovery of effect.weaponRecoveries??[]){
      const event=batch.events.find(e=>e.id===effect.eventId);
      if(!recovery||!validSide(recovery.owner)||
-       event?.kind!=="MOVE"||event.owner!==recovery.owner||
+       (!event||!["MOVE","REACT"].includes(event.kind))||event.owner!==recovery.owner||
        !Number.isSafeInteger(recovery.characterItemId)||
        recovery.characterItemId<1||
        !["MAIN_HAND","OFF_HAND"].includes(recovery.slot)||
@@ -548,7 +551,7 @@ export function commitAuthorizedTimelineBatch(
          (previous.slot===recovery.slot||
            previous.characterItemId===recovery.characterItemId)))
        throw new Error("Recuperación temporal de arma inválida o duplicada.");
-     const fighter=original.actors[recovery.owner];
+     const fighter=snapshot.actors[recovery.owner];
      const key=recovery.slot==="MAIN_HAND"?"equippedWeapon":"offhandWeapon";
      const candidates=(original.droppedWeapons??[]).filter(entry=>
        entry.owner===recovery.owner&&
@@ -643,6 +646,14 @@ export function commitAuthorizedTimelineBatch(
        throw new Error("El arma o su punto de caída no corresponden al encuentro.");
      throws.push(thrown);
    }
+   for(const side of SIDES){
+     const amount=effect.unarmedBlockWear?.[side]??0;
+     const fighter=snapshot.actors[side];
+     if(!Number.isSafeInteger(amount)||amount<0||amount>fighter.weaponIntegrity||
+       amount>0&&(fighter.equippedWeapon||fighter.offhandWeapon||offhandArmorShield(fighter.equippedWearables)))
+       throw new Error("Desgaste de bloqueo sin arma inválido.");
+     bareWear[side]+=amount;
+   }
    for(const item of effect.equipmentWear??[]){
      if(!SIDES.includes(item.owner)||!Number.isSafeInteger(item.characterItemId)||
        item.characterItemId<1||!finiteNonnegative(item.amount)||
@@ -707,22 +718,40 @@ export function commitAuthorizedTimelineBatch(
  // Approved constructions share the real terrain. Only a fully measured
  // solid cylinder may obstruct movement, not an illustrative 2D sprite.
  next.constructions??=[];
+ // Resolve simultaneous placement conflicts symmetrically. Both solid
+ // casts fail if their volumes overlap; never privilege request order.
+ const overlap=(a:CombatConstruction,b:CombatConstruction)=>
+   measuredBlock(a)&&measuredBlock(b)&&
+   Math.hypot(a.fieldPosition!.x-b.fieldPosition!.x,a.fieldPosition!.y-b.fieldPosition!.y)<
+     a.footprintRadiusMeters!+b.footprintRadiusMeters!-1e-8&&
+   a.heightMeters!<b.heightMeters!+b.solidHeightMeters!&&
+   b.heightMeters!<a.heightMeters!+a.solidHeightMeters!;
+ const blocked=new Set<string>();
  for(const structure of constructionsCreated){
-   if(next.constructions.length>=120||
-     next.constructions.some(other=>other.id===structure.id))
-     throw new Error("Construcción duplicada o sin espacio.");
-   if(measuredBlock(structure)){
-     const center=structure.fieldPosition!;
-     const radius=structure.footprintRadiusMeters!;
-     if(SIDES.some(side=>
-       Math.hypot(fieldPosition(next.actors[side]).x-center.x,
-         fieldPosition(next.actors[side]).y-center.y)<radius))
-       throw new Error("No puedes crear un bloque sólido dentro de un combatiente.");
-     if(next.constructions.some(existing=>measuredBlock(existing)&&
-       Math.hypot(existing.fieldPosition!.x-center.x,
-         existing.fieldPosition!.y-center.y)<
-       (existing.footprintRadiusMeters??0)+radius-1e-8))
-       throw new Error("Dos construcciones sólidas se solapan al mismo tick.");
+   if(next.constructions.some(existing=>existing.id===structure.id))
+     throw new Error("Construcción duplicada.");
+   if(!measuredBlock(structure))continue;
+   const center=structure.fieldPosition!,radius=structure.footprintRadiusMeters!;
+   const occupied=structure.heightMeters===0&&SIDES.some(side=>{
+     const p=fieldPosition(next.actors[side]);
+     return Math.hypot(p.x+moved[side].x-center.x,p.y+moved[side].y-center.y)<radius;
+   });
+   if(occupied||next.constructions.some(existing=>overlap(existing,structure))||
+     constructionsCreated.some(other=>other.id!==structure.id&&overlap(other,structure)))
+     blocked.add(structure.id);
+ }
+ // If capacity is exceeded by a simultaneous batch, no new creation gets
+ // precedence. Mana and cooldown reflect the completed casts.
+ if(next.constructions.length+constructionsCreated.filter(c=>!blocked.has(c.id)).length>120)
+   for(const c of constructionsCreated)blocked.add(c.id);
+ for(const structure of constructionsCreated){
+   if(blocked.has(structure.id)){
+     const reason=next.actors[structure.owner].name+" no pudo materializar "+structure.label+
+       " porque su espacio estaba ocupado al terminar la acción.";
+     const log=logs.find(l=>l.constructionId===structure.id&&l.kind==="SKILL");
+     if(log){delete log.constructionId;log.summary=reason;}
+     else logs.push({kind:"CONSTRUCTION",tick:batch.atTick,by:structure.owner,summary:reason});
+     continue;
    }
    next.constructions.push(structure);
  }
@@ -829,6 +858,8 @@ export function commitAuthorizedTimelineBatch(
  // Both concurrent strikes use the SAME previous armor durability. Wear
  // is accumulated before a single exact replay of the surviving equipment.
  applyTimelineEquipmentWear(next,[...wear.values()]);
+ for(const side of SIDES)if(bareWear[side])
+   next.actors[side].weaponIntegrity=Math.max(0,next.actors[side].weaponIntegrity-bareWear[side]);
  next.timelineProjectiles??=[];
  for(const launch of launches){
    if(launch.command.throwWeapon===true){

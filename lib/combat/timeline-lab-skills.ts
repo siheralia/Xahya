@@ -7,6 +7,7 @@
  */
 import {db} from "../db";
 import {isTimelineNumericSupport} from "./approved-support-activation.ts";
+import {attachedCreationPassive} from "./constructs.ts";
 import {compileCombatSkill,type CombatSkillPlan} from "./skill-casting.ts";
 import {readModularCutover} from "../effects/modular-cutover-registry";
 import {meetsEffectRequirements} from "../skills/effect-requirements";
@@ -68,6 +69,7 @@ async function skillPlans(characterId:number,tx:any):Promise<Map<number,CombatSk
      Number(x.id)===plan.requiredParentSkillId))continue;
    if((plan.approvedActivation||plan.approvedHostileStatus||
        plan.approvedHybridContact)&&disabled.has(skillId))continue;
+   if(plan.category==="CONSTRUCTION")plan.creationPassive=attachedCreationPassive(plan.id,available);
    result.set(skillId,plan);
  }
  return result;

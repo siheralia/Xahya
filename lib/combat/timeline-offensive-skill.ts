@@ -19,7 +19,7 @@ import {timelineRoundOf,
  type ContinuousCombatTimeline,type TimelineEvent} from "./action-timeline.ts";
 import {fieldPosition} from "./field-plane.ts";
 import {diffConstructionWorld} from "./timeline-construction-world.ts";
-import {assertEquipmentOnlyShadowStats} from "./timeline-equipment-replay.ts";
+import {assertEquipmentOnlyShadowStats,unarmedBlockWear} from "./timeline-equipment-replay.ts";
 import type {CombatSkillPlan} from "./skill-casting.ts";
 import type {StatusStat} from "./summon-status.ts";
 import {
@@ -174,6 +174,7 @@ export function simulateApprovedTimelineOffense(
      summary:entry.summary.replace(/; esperando reacción$/,"")}));
  return {
    eventId:event.id,hpDamage,equipmentWear,positionDelta,
+   unarmedBlockWear:unarmedBlockWear(combat,resolved),
    constructionWear:structures.wear,physicalStrokes,logs,
    manaSpent:{[owner]:actualCost,...(chosenDefense.defense==="COUNTER"&&defenderCost?
      {[target]:defenderCost}:{})},hostileStatuses,

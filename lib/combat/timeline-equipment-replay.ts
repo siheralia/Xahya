@@ -13,6 +13,7 @@ import {
  type CombatState,type Side,
 } from "./turn-engine.ts";
 import type {AuthorizedTimelineEffect} from "./timeline-batch-resolver.ts";
+import {offhandArmorShield} from "../items/combat-wearables.ts";
 import type {SummonStatus} from "./summon-status.ts";
 
 export type TimelineEquipmentWear=NonNullable<
@@ -79,4 +80,17 @@ export function assertEquipmentOnlyShadowStats(
    if(predicted.mana?.[side]?.max!==after.mana?.[side]?.max)
      throw new Error("El golpe modificó la capacidad de maná sin equipo autorizado.");
  }
+}
+
+/** V1 keeps an encounter-local integrity gauge for an unarmed blocker.
+ * This is not a fictitious inventory copy and never writes to inventory. */
+export function unarmedBlockWear(before:CombatState,after:CombatState):Partial<Record<Side,number>>{
+ const result:Partial<Record<Side,number>>={};
+ for(const side of ["PLAYER","NPC"] as const){
+   const old=before.actors[side],fresh=after.actors[side];
+   if(old.equippedWeapon||old.offhandWeapon||offhandArmorShield(old.equippedWearables))continue;
+   const wear=old.weaponIntegrity-fresh.weaponIntegrity;
+   if(wear>0)result[side]=wear;
+ }
+ return result;
 }

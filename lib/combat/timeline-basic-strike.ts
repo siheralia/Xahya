@@ -18,7 +18,7 @@ import {offhandArmorShield} from "../items/combat-wearables.ts";
 import {fieldPosition} from "./field-plane.ts";
 import {diffConstructionWorld} from "./timeline-construction-world.ts";
 import {assertApprovedV2Passives} from "./timeline-approved-passives.ts";
-import {assertEquipmentOnlyShadowStats} from "./timeline-equipment-replay.ts";
+import {assertEquipmentOnlyShadowStats,unarmedBlockWear} from "./timeline-equipment-replay.ts";
 import {validateProjectileHeights} from "./physical-obstacles.ts";
 import {activeTimelineBlockAt,
   type ContinuousCombatTimeline,type TimelineEvent} from "./action-timeline.ts";
@@ -158,7 +158,7 @@ export function simulateBasicPhysicalTimelineHit(
  // validation. Never give an originally out-of-range attack a free hit.
  const targetAtImpact=fieldPosition(shadow.actors[target]);
  const attackerAtImpact=fieldPosition(shadow.actors[attacker]);
- const during=clock.events.filter(e=>e.kind==="REACT"&&e.owner===target&&
+ const during=clock.events.filter(e=>["REACT","BLOCK"].includes(e.kind)&&e.owner===target&&
    e.status!=="INTERRUPTED"&&e.evasionVector&&
    e.startsAtTick<event.endsAtTick&&e.endsAtTick>event.startsAtTick);
  const drift=during.reduce((sum,e)=>{
@@ -277,6 +277,7 @@ export function simulateBasicPhysicalTimelineHit(
  if(structures.created.length)
    throw new Error("El golpe físico generó una construcción inesperada.");
  return {eventId:event.id,hpDamage,equipmentWear,weaponThrows,
+   unarmedBlockWear:unarmedBlockWear(combat,resolved),
    ...(attack.throwWeapon===true?{resetPhysicalStrokes:[attacker]}:{}),
    positionDelta,physicalStrokes,constructionWear:structures.wear,
    ...(defenderMana?{manaSpent:{[target]:defenderMana}}:{}),logs};

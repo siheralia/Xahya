@@ -162,27 +162,34 @@ export function simulateBasicTimelinePassiveAction(
  assertBasicTimelineEligible(combat);
  const fighter=combat.actors[event.owner];
  if(command.kind==="PREPARE_REACTION"&&event.kind==="REACT"){
-   const requiresTwoPa=command.defense==="DODGE"&&
+   const requiresTwoPa=command.planarMove!==undefined||command.defense==="DODGE"&&
      command.dodgeDirection!==undefined;
    if(event.paidAp!==(requiresTwoPa?2:1)||
      event.durationTicks!==reservedTimelineTurnTicks(fighter,event))
      throw new Error("La reacción no coincide con la duración temporal aprobada.");
    const defense=command.defense;
-   if(!["DODGE","ENDURE","REPEL","DEFLECT","MAGIC_FIELD","COUNTER","CONSTRUCTION"].includes(defense))
+   if(!["BLOCK","DODGE","ENDURE","REPEL","DEFLECT","MAGIC_FIELD","COUNTER","CONSTRUCTION"].includes(defense))
      throw new Error("Reacción temporal no permitida.");
    if(defense==="MAGIC_FIELD"&&(combat.mana?.[event.owner]?.current??0)<1)
      throw new Error("No hay maná para mantener el campo mágico.");
+   const recovery=command.dodgeDirection==="WEAPON"?combat.droppedWeapons?.find(d=>
+     d.owner===event.owner&&(!command.weaponSlot||(d.slot??"MAIN_HAND")===command.weaponSlot)&&
+     Number.isSafeInteger(d.weapon.characterItemId)&&d.weapon.characterItemId!>0&&
+     !fighter[(d.slot??"MAIN_HAND")==="MAIN_HAND"?"equippedWeapon":"offhandWeapon"]&&
+     Math.hypot(fieldPosition(fighter).x-(d.fieldPosition?.x??d.positionMeters),
+       fieldPosition(fighter).y-(d.fieldPosition?.y??fieldPosition(fighter).y))<.2):undefined;
    return {
      eventId:event.id,
+     ...(recovery?{weaponRecoveries:[{owner:event.owner,slot:recovery.slot??"MAIN_HAND",characterItemId:recovery.weapon.characterItemId!}]}:{}),
      ...(defense==="MAGIC_FIELD"?{manaSpent:{[event.owner]:1}}:{}),
      logs:[{kind:"REACT",tick:event.endsAtTick,by:event.owner,
        manaCost:defense==="MAGIC_FIELD"?1:undefined,
        summary:fighter.name+" mantuvo una reacción de "+
-         ({DODGE:"esquiva",ENDURE:"resistencia",REPEL:"repulsión",
+         ({BLOCK:"bloqueo sin arma",DODGE:"esquiva",ENDURE:"resistencia",REPEL:"repulsión",
            DEFLECT:"desvío",MAGIC_FIELD:"campo mágico",
            COUNTER:"contraataque preparado",
            CONSTRUCTION:"cobertura de construcción"} as const)[defense]+
-         " hasta el tick "+event.endsAtTick}],
+         " hasta el tick "+event.endsAtTick+(recovery?"; recuperó "+recovery.weapon.name:"")}],
    };
  }
  if(command.kind==="WAIT"&&event.kind==="WAIT"){
@@ -193,7 +200,7 @@ export function simulateBasicTimelinePassiveAction(
      by:event.owner,summary:fighter.name+" esperó hasta el tick "+event.endsAtTick}]};
  }
  if(command.kind==="GUARD"&&event.kind==="BLOCK"){
-   if(event.paidAp!==1||
+   if(event.paidAp!==(command.planarMove?2:1)||
      event.durationTicks!==Math.max(10,reservedTimelineTurnTicks(fighter,event))||
      event.blockToolSlot!==command.weaponSlot)
      throw new Error("La guardia difiere de la reserva aprobada.");
@@ -238,8 +245,8 @@ export async function resolveBasicTimelineWindow(
  const dodgedMovement=new Set(activeSession.usedDodgeMovementIds??[]);
  const defend=(
    event:TimelineEvent,batchState:ContinuousCombatTimeline,
-   incoming:{usesMagic:boolean;isArea:boolean;hybrid?:boolean},
-   snapshot:CombatState,
+   incoming:{usesMagic:boolean;isArea:boolean;hybrid?:boolean;rangedPhysical?:boolean},
+   snapshot:CombatState,mirrorCreation=false,
  )=>{
    const rival=other(event.owner);
    const reaction=preparedTimelineReactionAt(batchState,rival,
@@ -265,7 +272,7 @@ export async function resolveBasicTimelineWindow(
      // strikes arriving at the same tick or in separate world batches.
      const basic=basicCounterAttack(snapshot,rival,
        posture.counterMagic===true);
-     if(!actualEvent||countered.has(actualEvent.id)||
+     if(mirrorCreation||!actualEvent||countered.has(actualEvent.id)||
         event.kind==="AUTO_SUMMON"||event.kind==="AUTO_MIRROR"||
         event.kind==="AUTO_PROJECTILE"||
         !basic||
@@ -333,7 +340,8 @@ export async function resolveBasicTimelineWindow(
            command,plan);
        if(plan.category==="CONSTRUCTION"){
          const strike=makeDice(),defense=makeDice();
-         const reaction=defend(event,batch.state,{usesMagic:Boolean(plan.mirror),isArea:false},state);
+         if(!plan.mirror)return simulateApprovedTimelineConstruction(state,batch.state,event,command,plan,strike,defense);
+         const reaction=defend(event,batch.state,{usesMagic:true,isArea:false},state,true);
          const effect=simulateApprovedTimelineConstruction(state,batch.state,event,
            command,plan,strike,defense,reaction.posture);
          return collect(effect,reaction);
@@ -407,7 +415,7 @@ export async function resolveBasicTimelineWindow(
          event.id==="WORLD:AUTO_PROJECTILE:"+event.endsAtTick+":"+encodeURIComponent(p.id));
        if(projectile?.command.targetSummonId||projectile?.command.targetConstructionId)
          return simulateAutonomousTimelineProjectile(state,batch.state,event,dice,defenseDice);
-       const reaction=defend(event,batch.state,{usesMagic:false,isArea:false},state);
+       const reaction=defend(event,batch.state,{usesMagic:false,isArea:false,rangedPhysical:true},state);
        const slot=activeBlockSlot(state,batch.state,other(event.owner),
          event.endsAtTick);
        const posture=slot?{kind:"DEFEND" as const,defense:"BLOCK" as const,

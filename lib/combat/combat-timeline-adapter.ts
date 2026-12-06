@@ -12,6 +12,8 @@ import type {CombatSkillPlan} from "./skill-casting.ts";
 import {isTimelineNumericSupport} from "./approved-support-activation.ts";
 import type {ApprovedTemporalKarma} from "./timeline-karma-approval.ts";
 import {offhandArmorShield} from "../items/combat-wearables.ts";
+import {distortChaosMove} from "./chaos-fusion.ts";
+import {assertMovementClear} from "./physical-obstacles.ts";
 import {fieldPosition,fieldDistance,validatePlanarMove} from "./field-plane.ts";
 import {physicalProjectileFlightTicks} from "./timeline-projectile-flight.ts";
 import {
@@ -23,19 +25,21 @@ import {
  * occupies an interval, never one reaction fee per incoming strike. */
 export type TimelinePreparedReaction={
  kind:"PREPARE_REACTION";
- defense:"DODGE"|"ENDURE"|"REPEL"|"DEFLECT"|"MAGIC_FIELD"|"COUNTER"|"CONSTRUCTION";
+ defense:"BLOCK"|"DODGE"|"ENDURE"|"REPEL"|"DEFLECT"|"MAGIC_FIELD"|"COUNTER"|"CONSTRUCTION";
  requestId?:string;
  /** A guess for AoE/ranged magic; only used for DODGE. */
  predictedCenter?:{x:number;y:number};
  /** Physical deflection in degrees; only used for DEFLECT. */
  defenseAngle?:number;
- dodgeDirection?:"TOWARD"|"AWAY";
+ dodgeDirection?:"TOWARD"|"AWAY"|"WEAPON";
+ planarMove?:{x:number;y:number};
+ weaponSlot?:"MAIN_HAND"|"OFF_HAND";
  counterMagic?:boolean;
  constructionId?:string;
 };
 /** Proactive raised guard for continuous combat. V1 DEFEND is reactive. */
 export type TimelineCombatCommand=CombatCommand|TimelinePreparedReaction|{
-  kind:"GUARD";weaponSlot:"MAIN_HAND"|"OFF_HAND";requestId?:string;
+  kind:"GUARD";weaponSlot:"MAIN_HAND"|"OFF_HAND";planarMove?:{x:number;y:number};requestId?:string;
 };
 
 export type CompilationContext={
@@ -113,6 +117,12 @@ export function compileCombatTimelineIntent(
  }
  const nextAt=Math.max(timeline.nowTick,timeline.actors[by].availableAtTick);
  const base={id:serverEventId,reservedSpeedValue:effectiveCombatSpeed(actor)};
+ const defensiveMove=(requested:{x:number;y:number})=>{
+   const vector=distortChaosMove(snapshot,by,validatePlanarMove(requested));
+   const from=fieldPosition(actor);
+   assertMovementClear(snapshot.constructions,from,{x:from.x+vector.x,y:from.y+vector.y});
+   return vector;
+ };
  if(command.kind==="DEFEND"){
    if(!snapshot.pending||snapshot.pending.against!==by)
      throw new Error("Solo puedes defender un impacto destinado a ti.");
@@ -133,8 +143,14 @@ export function compileCombatTimelineIntent(
     const reaction=command;
     const keys=Object.keys(reaction);
     if(keys.some(key=>!["kind","defense","requestId","predictedCenter",
-      "defenseAngle","dodgeDirection","counterMagic","constructionId"].includes(key)))
+      "defenseAngle","dodgeDirection","counterMagic","constructionId","planarMove","weaponSlot"].includes(key)))
       throw new Error("La reacción anticipada incluye parámetros desconocidos.");
+    if(reaction.planarMove!==undefined&&(reaction.dodgeDirection!==undefined||reaction.defense==="COUNTER"))
+      throw new Error("Selecciona un solo desplazamiento defensivo.");
+    if(reaction.weaponSlot!==undefined&&(reaction.dodgeDirection!=="WEAPON"||!["MAIN_HAND","OFF_HAND"].includes(reaction.weaponSlot)))
+      throw new Error("Selecciona un arma propia caída para recuperar.");
+    if(reaction.defense==="BLOCK"&&(actor.equippedWeapon||actor.offhandWeapon||offhandArmorShield(actor.equippedWearables)))
+      throw new Error("Selecciona el equipo para mantener la guardia.");
     if(reaction.defense==="CONSTRUCTION"){
       const block=snapshot.constructions?.find(c=>
         c.id===reaction.constructionId&&c.owner===by&&
@@ -149,8 +165,10 @@ export function compileCombatTimelineIntent(
       throw new Error("Solo una postura de construcción puede seleccionar cobertura.");
     if(reaction.defense==="DEFLECT"){
       if(!Number.isFinite(reaction.defenseAngle)||reaction.defenseAngle!<0||
-         reaction.defenseAngle!>=360||reaction.predictedCenter!==undefined)
-        throw new Error("El desvío necesita un ángulo válido, sin adivinación de área.");
+         reaction.defenseAngle!>=360||reaction.predictedCenter!==undefined&&
+           (!Number.isFinite(reaction.predictedCenter.x)||!Number.isFinite(reaction.predictedCenter.y)||
+           reaction.predictedCenter.x<0||reaction.predictedCenter.x>1||reaction.predictedCenter.y<0||reaction.predictedCenter.y>1))
+        throw new Error("El desvío necesita un ángulo y, para proyectiles, una predicción válidos.");
     }else if(reaction.defense==="DODGE"){
       const center=reaction.predictedCenter;
       if(!center||!Number.isFinite(center.x)||!Number.isFinite(center.y)||
@@ -158,7 +176,7 @@ export function compileCombatTimelineIntent(
         reaction.defenseAngle!==undefined||
         reaction.counterMagic!==undefined||
         reaction.dodgeDirection!==undefined&&
-          !["TOWARD","AWAY"].includes(reaction.dodgeDirection))
+          !["TOWARD","AWAY","WEAPON"].includes(reaction.dodgeDirection))
         throw new Error("Para esquivar debes marcar una predicción válida.");
     }else if(reaction.defense==="COUNTER"){
       if(reaction.defenseAngle!==undefined||
@@ -174,17 +192,19 @@ export function compileCombatTimelineIntent(
       (snapshot.mana?.[by]?.current??0)<1)
       throw new Error("Necesitas al menos un maná para preparar un campo mágico.");
     return {...base,kind:"REACT",durationTicks:normal(actor),
-      paCost:reaction.defense==="DODGE"&&reaction.dodgeDirection?2:1,
-      ...(reaction.defense==="DODGE"&&reaction.dodgeDirection
+      paCost:reaction.planarMove||reaction.defense==="DODGE"&&reaction.dodgeDirection?2:1,
+      ...(reaction.planarMove?{evasionVector:defensiveMove(reaction.planarMove)}:
+        reaction.defense==="DODGE"&&reaction.dodgeDirection
         ?{evasionVector:plannedV1DodgeMovement(snapshot,by,
-          reaction.dodgeDirection)}:{})};
+          reaction.dodgeDirection,reaction.weaponSlot)}:{})};
   }
   case "GUARD": {
     const equipped=blockingEquipment(actor,command.weaponSlot);
     if(!equipped)
       throw new Error("La guardia continua necesita un arma o escudo equipado.");
     return {...base,kind:"BLOCK",durationTicks:Math.max(10,normal(actor)),
-      paCost:1,...equipped};
+      paCost:command.planarMove?2:1,...equipped,
+      ...(command.planarMove?{evasionVector:defensiveMove(command.planarMove)}:{})};
   }
   case "MOVE":
     return {...base,kind:"MOVE",durationTicks:normal(actor),paCost:1};

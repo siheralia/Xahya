@@ -144,14 +144,15 @@ test("a single counter posture retaliates only once against two attacks",async()
  assert.deepEqual(second.timeline.usedCounterReactionIds,["counter-slow"]);
 });
 
-test("COUNTER is not universal: magical incoming hits cannot trigger retaliation",async()=>{
+test("COUNTER against direct magic preserves the paid V1 exchange",async()=>{
  const c=state(.5);
  let s=prepare(newTimelineDeclarationSession(c),c,"NPC","counter-magic","COUNTER");
  s=attack(s,c,"PLAYER","magic-strike",magic());
  const out=await resolveBasicTimelineWindow(c,s,dice);
- assert.equal(out.combat.actors.PLAYER.hp,250);
+ assert.ok(out.combat.actors.PLAYER.hp<250);
  assert.ok(out.combat.actors.NPC.hp<250);
- assert.deepEqual(out.timeline.usedCounterReactionIds,[]);
+ assert.deepEqual(out.timeline.usedCounterReactionIds,["counter-magic"]);
+ assert.equal(out.timeline.clock.actors.NPC.spentApByRound["1"],1);
 });
 
 test("a paid movement dodge moves at most once in its prepared time interval",async()=>{

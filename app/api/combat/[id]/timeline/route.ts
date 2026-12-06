@@ -4,6 +4,7 @@ import {randomInt} from "node:crypto";
 import {Temporal} from "@js-temporal/polyfill";
 import {db} from "@/lib/db";
 import {canApproveCombat} from "@/lib/combat/permissions";
+import {advanceCombatMechanics} from "@/lib/skills/mechanics-runtime";
 import {publicV2CombatState} from "@/lib/combat/timeline-client-projection";
 import {combatSnapshotEtag,combatEtagMatches} from "@/lib/combat/poll-cache";
 import {publicTimelineSessionStatus,isRecordedTimelineReplay,
@@ -166,7 +167,17 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
        return {...publicPayload(original.combat,original.timeline,
            accessInfo.viewerSide),replayed:true,batches:0};
      }
+     let mechanics=fresh.mechanicsState;
      const onBatch=async(before:CombatState,after:CombatState)=>{
+       if(after.round>before.round){
+         const characterId=Number(fresh.playerCharacterId);
+         const Skill=(tx.orm.public as any).Skill;
+         const SkillState=(tx.orm.public as any).CharacterSkillState;
+         const approved=Skill?await Skill.where({characterId}).all():[];
+         const active=SkillState?await SkillState.where({characterId,active:true}).all():[];
+         for(let round=before.round;round<after.round;round++)
+           mechanics=advanceCombatMechanics(mechanics,characterId,approved,active.map((x:any)=>Number(x.skillId)));
+       }
        await commitV2InventoryMutations(before,after,tx);
        // Charge ONLY newly completed V1 boosts, identified by their
        // unforgeable server-computed receipt. A queued action has no fee.
@@ -237,7 +248,7 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
           context,onBatch);
      if(!result.replayed&&result.batches>0||!result.replayed&&!advance){
        await Session.where({id:accessInfo.sessionId}).update({
-         lastAction:{combatV1:result.combat,combatV2:result.timeline},
+         lastAction:{combatV1:result.combat,combatV2:result.timeline},mechanicsState:mechanics,
          currentTick:result.combat.tick,turn:result.combat.round,
          status:result.combat.status,
          activeActor:result.combat.status==="ACTIVE"&&

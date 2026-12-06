@@ -12,9 +12,18 @@ const cap = (v: number, min: number, max: number) => Math.max(min, Math.min(max,
 
 /** The training NPC varies the incoming strike orientation, not just its dice.
  * Points remain inside the combat editor's normalized [0,1] arena. */
-export function npcAttackTrajectory(random: NpcRandom, anchoredAt?: Point | null): Point[] {
+export function npcAttackTrajectory(random: NpcRandom, anchoredAt?: Point | null,attackType?:"CUT"|"BLUNT"|"PIERCE"): Point[] {
   const angle=cap(random(),0,0.999999)*Math.PI*2;
   const dx=Math.cos(angle)*0.35,dy=Math.sin(angle)*0.35;
+  // Blunt and piercing attacks require an endpoint inside the hitbox, not
+  // a cut that merely crosses it. Retain randomized orientation and anchor.
+  if(attackType==="BLUNT"||attackType==="PIERCE"){
+    const radius=attackType==="PIERCE"?.05:.12;
+    const end={x:.5+Math.cos(angle)*radius,y:.5+Math.sin(angle)*radius};
+    const start=anchoredAt??{x:.5-dx,y:.5-dy};
+    return [{...start},Math.hypot(end.x-start.x,end.y-start.y)<.001
+      ?{x:.5,y:.5}:end];
+  }
   if(anchoredAt) {
     // Do not teleport the NPC's weapon stroke. Keep the inherited starting
     // point exactly, then draw toward a randomized reachable endpoint.
@@ -116,6 +125,17 @@ export function chooseNpcReaction(state: CombatState, random: NpcRandom): Extrac
     const plan=basicCounterAttack(state,"NPC",false);
     if(plan)return {kind:"DEFEND",defense:"COUNTER",counterMagic:plan.usesMagic===true};
   }
+  return chooseNpcPhysicalDefense(state,random,state.pending.attackType,
+    ()=>tangentGuardAngle(state.pending!.trajectory));
+}
+
+/** Shared V1 weighted physical defense, with caller-supplied public/guessed angle. */
+export function chooseNpcPhysicalDefense(state:CombatState,random:NpcRandom,
+ attackType:CombatState["actors"]["NPC"]["attackType"],
+ angle:()=>number=()=>Math.floor(cap(random(),0,.999999)*360),
+):Extract<CombatCommand,{kind:"DEFEND"}>{
+ const npc=state.actors.NPC,attacker=state.actors.PLAYER;
+ const factor=matchupMultiplier(attackType,npc.defenseType);
   const dodgeChance = 1 - contestChance(attacker.precision,npc.dodge);
   const blockChance = contestChance(npc.constitution * factor,attacker.strength);
   const endureChance = contestChance(npc.constitution,attacker.strength);
@@ -134,10 +154,114 @@ export function chooseNpcReaction(state: CombatState, random: NpcRandom): Extrac
   for(const choice of choices) {
     ticket-=choice.weight;
     if(ticket<0)return choice.defense==="DEFLECT"
-      ? {kind:"DEFEND",defense:"DEFLECT",defenseAngle:tangentGuardAngle(state.pending.trajectory)}
+      ? {kind:"DEFEND",defense:"DEFLECT",defenseAngle:angle()}
       : {kind:"DEFEND",defense:choice.defense};
   }
   return {kind:"DEFEND",defense:"DODGE"};
+}
+
+/** Shared decision policy: clocks decide when a command is paid/resolved. */
+export function chooseTrainingNpcAction(next:CombatState,random:NpcRandom,
+ requestKey=next.round+"-"+next.actors.NPC.spentTicks,
+ skillAllowed:(plan:import("./skill-casting.ts").CombatSkillPlan)=>boolean=()=>true,
+):{command:CombatCommand;approvedSkill?:import("./skill-casting.ts").CombatSkillPlan}{
+ const npc=next.actors.NPC,player=next.actors.PLAYER;
+    const distance=fieldDistance(npc,player);
+    const profile=next.trainingNpc?.difficulty??"INTERMEDIATE";
+    // A training NPC may use each free potion at a random useful opportunity.
+    const availablePotions=(next.consumables?.NPC??[]).filter(p=>p.quantity>0&&
+      (p.action==="HEAL_HP"?npc.maxHp>npc.hp:npc.magicAttack>0&&
+       (next.mana?.NPC?.current??0)<(next.mana?.NPC?.max??0)));
+    if(availablePotions.length&&random()<0.32){
+      const chosen=availablePotions[Math.min(availablePotions.length-1,
+       Math.floor(cap(random(),0,0.999999)*availablePotions.length))];
+      return {command:{kind:"USE_ITEM",itemId:chosen.itemId,
+        ...(chosen.characterItemId!==undefined?{characterItemId:chosen.characterItemId}:{}),
+        requestId:"npc-potion-"+requestKey+"-"+chosen.itemId}};
+    }
+    const skillChance=profile==="AGGRESSIVE"?0.75:profile==="ADVANCED"?0.48:profile==="ENDURANCE"?0.35:profile==="BASIC"?0.12:0.25;
+    // Skills are compiled from the published catalog at encounter creation.
+    // Reuse the same engine, paid PA/ticks, encounter mana and cooldowns.
+    const options=(next.trainingNpc?.skills??[]).filter(plan=>{
+      if(!skillAllowed(plan)||(next.mana?.NPC?.current??0)<plan.cost)return false;
+      const ready=next.skillCooldowns?.NPC?.[String(plan.id)]??0;
+      if(ready===-1||ready>next.round)return false;
+      if(plan.category==="SUPPORT")return (plan.healing>0&&npc.hp<npc.maxHp*0.70)
+        ||(plan.bonuses.length>0&&!next.skillBonuses?.some(b=>b.by==="NPC"&&b.skillId===plan.id));
+      return plan.category==="OFFENSE"&&plan.rangeMeters>0&&distance<=plan.rangeMeters;
+    });
+    if(options.length&&random()<skillChance) {
+      // Aggressive opponents favor offensive actions; wounded opponents can still heal.
+      const offensive=options.filter(p=>p.category==="OFFENSE");
+      const selected=profile==="AGGRESSIVE"&&offensive.length?offensive:options;
+      const plan=selected[Math.min(selected.length-1,Math.floor(cap(random(),0,0.999999)*selected.length))];
+      const source=defaultAttackSource(npc);
+      const aim=plan.category==="OFFENSE"
+        ?plan.attackArea?.shape==="SELF_FIELD"?{}
+         :plan.usesMagic||plan.attackArea
+          ?{areaCenter:{x:0.4+0.2*cap(random(),0,0.999999),y:0.4+0.2*cap(random(),0,0.999999)},
+            ...(["STRIP","CONE","SWEEP"].includes(String(plan.attackArea?.shape))?{areaAngleDegrees:Math.floor(cap(random(),0,0.999999)*360)}:{})}
+          :{trajectory:npcAttackTrajectory(random,physicalAttackStart(next,"NPC",source),plan.attackType),attackSource:source}
+        :{};
+      return {command:{kind:"CAST_SKILL",skillId:plan.id,
+        ...aim,requestId:"npc-skill-"+requestKey+"-"+plan.id},approvedSkill:plan};
+    }
+    const castMagic=npc.magicAttack>0 && (next.mana?.NPC?.current??0)>=1 && distance<=BASIC_MAGIC_RANGE_METERS && random()<(profile==="AGGRESSIVE"?0.6:0.25);
+    const attackSource=defaultAttackSource(npc);
+    const weapon=weaponForSource(npc,attackSource);
+    const physicalReach=effectiveWeaponReachMeters(npc,false,attackSource);
+    // Training opponents notice visible enemy mirrors. They may deliberately
+    // break a nearby mirror or cast at it; neither is free damage to its owner.
+    const enemyMirrors=(next.constructions??[]).filter(c=>
+      c.form==="MIRROR"&&c.owner==="PLAYER"&&(c.durability??0)>0);
+    const mirrorTarget=enemyMirrors.length&&random()<0.35?enemyMirrors[0]:undefined;
+    if(distance>physicalReach && !castMagic) {
+      const maximum=Math.max(1,Math.round(npc.race/10));
+      const meters=Math.min(maximum,Math.max(0.01,distance-Math.max(0.1,physicalReach-0.05)));
+      const from=fieldPosition(npc);
+      const forwardX=npc.positionMeters+(Math.sign(player.positionMeters-npc.positionMeters)||1)*
+        Math.min(meters,Math.abs(player.positionMeters-npc.positionMeters));
+      const forward={x:forwardX,y:from.y};
+      if(!blockingMovement(next.constructions,from,forward)){
+        return {command:{kind:"MOVE",meters,direction:"TOWARD"}};
+      }else{
+        // Do not let auto-ADVANCE fail endlessly against a player-created
+        // barrier. Pick the first measured legal side-step, or end this turn.
+        // VECTOR movement is capped to the existing 1m hand-drawn step.
+        const to=fieldPosition(player),heading=Math.atan2(to.y-from.y,to.x-from.x);
+        const stride=Math.min(1,meters);
+        const deviations=[Math.PI/4,-Math.PI/4,Math.PI/2,-Math.PI/2,
+          3*Math.PI/4,-3*Math.PI/4,Math.PI];
+        const alternative=deviations.map(angle=>({
+          x:Math.round(Math.cos(heading+angle)*stride*1000)/1000,
+          y:Math.round(Math.sin(heading+angle)*stride*1000)/1000,
+        })).find(move=>Math.hypot(move.x,move.y)>=0.01&&
+          !blockingMovement(next.constructions,from,{x:from.x+move.x,y:from.y+move.y}));
+        return {command:alternative
+          ?{kind:"MOVE",meters:Math.round(
+             Math.hypot(alternative.x,alternative.y)*1000)/1000,
+             direction:"VECTOR",planarMove:alternative}
+          :{kind:"WAIT"}};
+      }
+    } else {
+      return {command:castMagic
+        ? {kind:"ATTACK",attackType:npc.attackType,usesMagic:true,
+            areaCenter:mirrorTarget?{...mirrorTarget.center}:
+              {x:cap(random(),0,0.999999),y:cap(random(),0,0.999999)},
+            targetConstructionId:mirrorTarget?.id}
+        : weapon?.mode==="RANGED"
+          ?{kind:"ATTACK",attackSource,attackType:weapon.attackType,
+            rangedPhysical:true,areaCenter:mirrorTarget?{...mirrorTarget.center}:
+              {x:0.4+0.2*cap(random(),0,0.999999),
+              y:0.4+0.2*cap(random(),0,0.999999)},
+            targetConstructionId:mirrorTarget?.id}
+          :{kind:"ATTACK",attackSource,attackType:weapon?.attackType??"BLUNT",
+            trajectory:mirrorTarget?[
+              physicalAttackStart(next,"NPC",attackSource)??{x:cap(mirrorTarget.center.x-0.3,0,1),y:mirrorTarget.center.y},
+              {...mirrorTarget.center}
+            ]:npcAttackTrajectory(random,physicalAttackStart(next,"NPC",attackSource),weapon?.attackType??"BLUNT"),
+            targetConstructionId:mirrorTarget?.id}};
+    }
 }
 
 /**
@@ -173,104 +297,15 @@ export function progressTrainingNpc(
     // on the shared 100-tick timeline. If PLAYER cannot act, run the NPC now.
     const npcSlotReady = npc.spentTicks + turnTicks(npc) <= player.spentTicks;
     if(playerReady&&!npcSlotReady)return next;
-    const distance=fieldDistance(npc,player);
-    const profile=next.trainingNpc?.difficulty??"INTERMEDIATE";
-    // A training NPC may use each free potion at a random useful opportunity.
-    const availablePotions=(next.consumables?.NPC??[]).filter(p=>p.quantity>0&&
-      (p.action==="HEAL_HP"?npc.maxHp>npc.hp:npc.magicAttack>0&&
-       (next.mana?.NPC?.current??0)<(next.mana?.NPC?.max??0)));
-    if(availablePotions.length&&random()<0.32){
-      const chosen=availablePotions[Math.min(availablePotions.length-1,
-       Math.floor(cap(random(),0,0.999999)*availablePotions.length))];
-      next=applyResolvedCombatConsumable(next,"NPC",chosen,
-        "npc-potion-"+next.round+"-"+npc.spentTicks+"-"+chosen.itemId);
-      continue;
-    }
-    const skillChance=profile==="AGGRESSIVE"?0.75:profile==="ADVANCED"?0.48:profile==="ENDURANCE"?0.35:profile==="BASIC"?0.12:0.25;
-    // Skills are compiled from the published catalog at encounter creation.
-    // Reuse the same engine, paid PA/ticks, encounter mana and cooldowns.
-    const options=(next.trainingNpc?.skills??[]).filter(plan=>{
-      if((next.mana?.NPC?.current??0)<plan.cost)return false;
-      const ready=next.skillCooldowns?.NPC?.[String(plan.id)]??0;
-      if(ready===-1||ready>next.round)return false;
-      if(plan.category==="SUPPORT")return (plan.healing>0&&npc.hp<npc.maxHp*0.70)
-        ||(plan.bonuses.length>0&&!next.skillBonuses?.some(b=>b.by==="NPC"&&b.skillId===plan.id));
-      return plan.category==="OFFENSE"&&plan.rangeMeters>0&&distance<=plan.rangeMeters;
-    });
-    if(options.length&&random()<skillChance) {
-      // Aggressive opponents favor offensive actions; wounded opponents can still heal.
-      const offensive=options.filter(p=>p.category==="OFFENSE");
-      const selected=profile==="AGGRESSIVE"&&offensive.length?offensive:options;
-      const plan=selected[Math.min(selected.length-1,Math.floor(cap(random(),0,0.999999)*selected.length))];
-      const source=defaultAttackSource(npc);
-      const aim=plan.category==="OFFENSE"
-        ?plan.attackArea?.shape==="SELF_FIELD"?{}
-         :plan.usesMagic||plan.attackArea
-          ?{areaCenter:{x:0.4+0.2*cap(random(),0,0.999999),y:0.4+0.2*cap(random(),0,0.999999)},
-            ...(["STRIP","CONE","SWEEP"].includes(String(plan.attackArea?.shape))?{areaAngleDegrees:Math.floor(cap(random(),0,0.999999)*360)}:{})}
-          :{trajectory:npcAttackTrajectory(random,physicalAttackStart(next,"NPC",source)),attackSource:source}
-        :{};
-      next=applyResolvedCombatSkill(next,"NPC",plan,{
-        ...aim,requestId:"npc-skill-"+next.round+"-"+npc.spentTicks+"-"+plan.id,
-      },makeDice());
-      continue;
-    }
-    const castMagic=npc.magicAttack>0 && (next.mana?.NPC?.current??0)>=1 && distance<=BASIC_MAGIC_RANGE_METERS && random()<(profile==="AGGRESSIVE"?0.6:0.25);
-    const attackSource=defaultAttackSource(npc);
-    const weapon=weaponForSource(npc,attackSource);
-    const physicalReach=effectiveWeaponReachMeters(npc,false,attackSource);
-    // Training opponents notice visible enemy mirrors. They may deliberately
-    // break a nearby mirror or cast at it; neither is free damage to its owner.
-    const enemyMirrors=(next.constructions??[]).filter(c=>
-      c.form==="MIRROR"&&c.owner==="PLAYER"&&(c.durability??0)>0);
-    const mirrorTarget=enemyMirrors.length&&random()<0.35?enemyMirrors[0]:undefined;
-    if(distance>physicalReach && !castMagic) {
-      const maximum=Math.max(1,Math.round(npc.race/10));
-      const meters=Math.min(maximum,Math.max(0.01,distance-Math.max(0.1,physicalReach-0.05)));
-      const from=fieldPosition(npc);
-      const forwardX=npc.positionMeters+(Math.sign(player.positionMeters-npc.positionMeters)||1)*
-        Math.min(meters,Math.abs(player.positionMeters-npc.positionMeters));
-      const forward={x:forwardX,y:from.y};
-      if(!blockingMovement(next.constructions,from,forward)){
-        next=applyCombatCommand(next,"NPC",{kind:"MOVE",meters,direction:"TOWARD"},makeDice());
-      }else{
-        // Do not let auto-ADVANCE fail endlessly against a player-created
-        // barrier. Pick the first measured legal side-step, or end this turn.
-        // VECTOR movement is capped to the existing 1m hand-drawn step.
-        const to=fieldPosition(player),heading=Math.atan2(to.y-from.y,to.x-from.x);
-        const stride=Math.min(1,meters);
-        const deviations=[Math.PI/4,-Math.PI/4,Math.PI/2,-Math.PI/2,
-          3*Math.PI/4,-3*Math.PI/4,Math.PI];
-        const alternative=deviations.map(angle=>({
-          x:Math.round(Math.cos(heading+angle)*stride*1000)/1000,
-          y:Math.round(Math.sin(heading+angle)*stride*1000)/1000,
-        })).find(move=>Math.hypot(move.x,move.y)>=0.01&&
-          !blockingMovement(next.constructions,from,{x:from.x+move.x,y:from.y+move.y}));
-        next=alternative
-          ?applyCombatCommand(next,"NPC",{kind:"MOVE",meters:Math.round(
-             Math.hypot(alternative.x,alternative.y)*1000)/1000,
-             direction:"VECTOR",planarMove:alternative},makeDice())
-          :applyCombatCommand(next,"NPC",{kind:"WAIT"},makeDice());
-      }
-    } else {
-      next=castMagic
-        ? applyCombatCommand(next,"NPC",{kind:"ATTACK",attackType:npc.attackType,usesMagic:true,
-            areaCenter:mirrorTarget?{...mirrorTarget.center}:
-              {x:cap(random(),0,0.999999),y:cap(random(),0,0.999999)},
-            targetConstructionId:mirrorTarget?.id},makeDice())
-        : weapon?.mode==="RANGED"
-          ?applyCombatCommand(next,"NPC",{kind:"ATTACK",attackSource,attackType:weapon.attackType,
-            rangedPhysical:true,areaCenter:mirrorTarget?{...mirrorTarget.center}:
-              {x:0.4+0.2*cap(random(),0,0.999999),
-              y:0.4+0.2*cap(random(),0,0.999999)},
-            targetConstructionId:mirrorTarget?.id},makeDice())
-          :applyCombatCommand(next,"NPC",{kind:"ATTACK",attackSource,attackType:weapon?.attackType??"BLUNT",
-            trajectory:mirrorTarget?[
-              physicalAttackStart(next,"NPC",attackSource)??{x:cap(mirrorTarget.center.x-0.3,0,1),y:mirrorTarget.center.y},
-              {...mirrorTarget.center}
-            ]:npcAttackTrajectory(random,physicalAttackStart(next,"NPC",attackSource)),
-            targetConstructionId:mirrorTarget?.id},makeDice());
-    }
+    const {command,approvedSkill}=chooseTrainingNpcAction(next,random);
+    if(command.kind==="USE_ITEM"){
+      const chosen=next.consumables?.NPC?.find(p=>p.itemId===command.itemId&&
+        p.characterItemId===command.characterItemId);
+      if(!chosen)throw new Error("Consumible NPC no disponible.");
+      next=applyResolvedCombatConsumable(next,"NPC",chosen,command.requestId);
+    }else if(command.kind==="CAST_SKILL"&&approvedSkill){
+      next=applyResolvedCombatSkill(next,"NPC",approvedSkill,command,makeDice());
+    }else next=applyCombatCommand(next,"NPC",command,makeDice());
   }
   throw new Error("La IA alcanzó el límite de acciones por actualización.");
 }

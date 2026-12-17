@@ -131,12 +131,15 @@ export async function cleanupNarrativeMedia(){
  const candidates=[...new Map([...expired.flat(),...groups.flat()].filter(r=>now-new Date(r.uploadExpiresAt.toString()).getTime()>=600000&&(
   (!r.pendingReleased&&["READY","ATTACHED"].includes(r.status))||
   (r.postId==null&&(r.status==="DELETING"||r.status==="ATTACHED"||new Date(r.expiresAt.toString()).getTime()<now))
- )).map(r=>[r.id,r])).values()].sort((a,b)=>a.id-b.id).slice(0,3);
- let cleaned=0;
- for(const row of candidates){
-  if(row.postId==null&&(row.status==="DELETING"||new Date(row.expiresAt.toString()).getTime()<now)){
-   if(await discardNarrativeMedia(row.id,row.ownerId,true))cleaned++;
-  }else if(await releasePending(row.id))cleaned++;
+ )).map(r=>[r.id,r])).values()].sort((a,b)=>a.id-b.id).slice(0,12);
+ let cleaned=0,processed=0,failed=0;
+ const started=Date.now();
+ for(let i=0;i<candidates.length&&Date.now()-started<23000;i+=4){
+  const batch=candidates.slice(i,i+4);
+  const outcomes=await Promise.allSettled(batch.map(row=>row.postId==null&&(row.status==="DELETING"||row.status==="ATTACHED"||new Date(row.expiresAt.toString()).getTime()<now)?discardNarrativeMedia(row.id,row.ownerId,true):releasePending(row.id)));
+  processed+=batch.length;
+  cleaned+=outcomes.filter(r=>r.status==="fulfilled"&&r.value).length;
+  failed+=outcomes.filter(r=>r.status==="rejected").length;
  }
- return {cleaned,processed:candidates.length};
+ return {cleaned,processed,failed};
 }

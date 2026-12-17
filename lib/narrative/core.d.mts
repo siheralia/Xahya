@@ -1,6 +1,6 @@
 export type NarrativeBlock = {kind:"action"|"dialogue"|"thought"|"text";text:string};
 export type NarrativeSettings = {dialogueStart:string;dialogueEnd:string;thoughtStart:string;thoughtEnd:string;useFlair:boolean;actionItalic:boolean;dialogueColor:string};
-export type NarrativeSnapshot = NarrativeSettings & {flair:string;palette:Record<string,string>};
+export type NarrativeSnapshot = NarrativeSettings & {customDialogueStart?:string;flair:string;palette:Record<string,string>};
 export const REACTIONS: readonly string[];
 export const PALETTE_KEYS: string[];
 export function normalizeStyle(input?: unknown): NarrativeSettings;
@@ -8,3 +8,4 @@ export function snapshotStyle(character:{themePalette?:unknown;flair?:string|nul
 export function normalizeBlocks(input:unknown): NarrativeBlock[];
 export function canRead(scene:{visibility:string;ownerId:number},userId:number):boolean;
 export function canReply(scene:{visibility:string;ownerId:number;closed:boolean;participation:string},userId:number):boolean;
+export function liveStyle(saved:NarrativeSnapshot,character?:{themePalette?:unknown;flair?:string|null}|null): NarrativeSnapshot;

@@ -1,7 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { canRead,canReply,normalizeStyle,normalizeBlocks,snapshotStyle,REACTIONS } from "@/lib/narrative/core.mjs";
+import { canRead,canReply,normalizeStyle,normalizeBlocks,snapshotStyle,liveStyle,REACTIONS } from "@/lib/narrative/core.mjs";
 
 const fail = (error:string,status=400) => NextResponse.json({error},{status});
 const ok = (data:unknown) => NextResponse.json(data,{headers:{"Cache-Control":"private, no-store"}});
@@ -27,10 +27,11 @@ export async function GET(request:Request){
    const scene=await Scene.where({id:sceneId}).first();
    if(!scene || !canRead(scene,user.id))return fail("Rol no encontrado",404);
    const posts=(await Post.where({sceneId}).all()).sort((a,b)=>a.id-b.id);
+   const charactersById=new Map(await Promise.all([...new Set(posts.map(p=>p.characterId))].map(async id=>[id,await Character.where({id}).first()] as const)));
    const enriched=await Promise.all(posts.map(async post=>{
     const reactions=await Reaction.where({postId:post.id}).all();
     const comments=await Comment.where({postId:post.id}).all();
-    return {...post,comments:comments.sort((a,b)=>a.id-b.id).map(c=>({id:c.id,authorName:c.authorName,body:c.body,createdAt:c.createdAt})),reactions:REACTIONS.map(emoji=>({emoji,count:reactions.filter(r=>r.emoji===emoji).length,mine:reactions.some(r=>r.emoji===emoji&&r.userId===user.id)})).filter(r=>r.count)};
+    return {...post,style:liveStyle(post.style as unknown as import("@/lib/narrative/core.mjs").NarrativeSnapshot,charactersById.get(post.characterId)),comments:comments.sort((a,b)=>a.id-b.id).map(c=>({id:c.id,authorName:c.authorName,body:c.body,createdAt:c.createdAt})),reactions:REACTIONS.map(emoji=>({emoji,count:reactions.filter(r=>r.emoji===emoji).length,mine:reactions.some(r=>r.emoji===emoji&&r.userId===user.id)})).filter(r=>r.count)};
    }));
    return ok({scene,posts:enriched,canReply:canReply(scene,user.id),owner:scene.ownerId===user.id});
   }

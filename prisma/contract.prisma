@@ -996,3 +996,26 @@ model NarrativeStyle {
   settings Json
   @@map("narrativeStyle")
 }
+
+model NarrativeMediaBudget {
+ id Int @id
+ reservedBytes BigInt @default(0)
+ issuedDay String @default("")
+ issuedCount Int @default(0)
+ @@map("narrativeMediaBudget")
+}
+model NarrativeMedia {
+ id Int @id @default(autoincrement())
+ ownerId Int
+ objectId String @unique
+ mimeType String
+ bytes Int
+ status String @default("RESERVED")
+ postId Int?
+ issuedDay String
+ createdAt DateTime @default(now())
+ expiresAt DateTime
+ @@index([ownerId,issuedDay])
+ @@index([status,expiresAt])
+ @@map("narrativeMedia")
+}

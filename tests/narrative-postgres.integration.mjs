@@ -4,6 +4,9 @@ import { execFileSync } from "node:child_process";
 import postgres from "@prisma/orm-postgres/runtime";
 import contractJson from "../prisma/contract.json" with { type: "json" };
 
+import { Temporal } from "@js-temporal/polyfill";
+globalThis.Temporal = Temporal;
+
 const url=process.env.DATABASE_URL;
 const db=postgres({contractJson,url});
 const sql=statement=>execFileSync("psql",[url,"-X","-v","ON_ERROR_STOP=1","-At","-c",statement],{encoding:"utf8"}).trim();

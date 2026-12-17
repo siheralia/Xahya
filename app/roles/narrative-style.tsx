@@ -37,7 +37,7 @@ export function NarrativeWritten({style,body,neutral=false}:{style:NarrativeSnap
  const settings=normalizeStyle(style),palette=neutral?{}:style.palette;
  return <div className="space-y-3 whitespace-pre-wrap break-words">{body.map((b,i)=>{
  if(b.kind==="image")return <figure key={i}><img loading="lazy" decoding="async" referrerPolicy="no-referrer" className="max-w-full rounded-lg" src={"/api/roles/media?id="+b.mediaId} alt={b.text||"Imagen narrativa"}/>{b.text&&<figcaption className="text-sm">{b.text}</figcaption>}</figure>;
- const kind=b.kind, e=neutral?(kind==="title"?"bold":"plain"):settings[`${kind}Effect`],color=resolveNarrativeColor(palette,settings[`${kind}Color`]);
+ const kind=b.kind, e=neutral?(kind==="title"?"bold":"plain"):settings[`${kind}Effect`],color=neutral?undefined:resolveNarrativeColor(palette,settings[`${kind}Color`]);
  const decoration:CSSProperties={color,fontWeight:e==="bold"||e==="boldItalic"?700:undefined,fontStyle:e==="italic"||e==="boldItalic"?"italic":undefined,fontFamily:e==="mono"?"ui-monospace, SFMono-Regular, monospace":undefined,textDecoration:e==="underline"?"underline":e==="strike"?"line-through":undefined};
  const text=<>{kind==="dialogue"&&style.dialogueStart?style.dialogueStart+" ":kind==="thought"?style.thoughtStart:""}{b.text}{kind==="dialogue"?style.dialogueEnd:kind==="thought"?style.thoughtEnd:""}</>;
  if(e==="quote")return <blockquote key={i} className="border-l-2 pl-3 py-1" style={{...decoration,borderColor:palette.accent||palette.border}}>{text}</blockquote>;

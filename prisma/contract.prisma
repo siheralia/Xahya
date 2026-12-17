@@ -963,13 +963,14 @@ model NarrativeScene {
 model NarrativePost {
   id Int @id @default(autoincrement())
   sceneId Int
-  characterId Int
+  characterId Int?
   authorId Int
   characterName String
   style Json
   body Json
   createdAt DateTime @default(now())
   @@index([sceneId,id])
+  @@index([authorId,characterId])
   @@map("narrativePost")
 }
 model NarrativeComment {

@@ -14,7 +14,7 @@ CREATE TABLE public."narrativeMedia" (
  "mimeType" text NOT NULL CHECK ("mimeType" IN ('image/webp','image/gif','image/jpeg','image/png')),
  bytes integer NOT NULL CHECK (bytes BETWEEN 1 AND 3000000),
  status text NOT NULL DEFAULT 'RESERVED' CHECK (status IN ('RESERVED','FINALIZING','READY','ATTACHED','DELETING','DELETED')),
- "postId" integer REFERENCES public."narrativePost"(id) ON DELETE RESTRICT,
+ "postId" integer REFERENCES public."narrativePost"(id) ON DELETE SET NULL,
  "issuedDay" text NOT NULL,
  "pendingReleased" boolean NOT NULL DEFAULT false,
  "uploadExpiresAt" timestamptz NOT NULL,

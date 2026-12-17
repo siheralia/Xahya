@@ -30,11 +30,11 @@ export async function GET(request:Request){
    const member=scene?await membership(scene.id,user.id):null;
    if(!scene || !canRead(scene,user.id,member))return fail("Rol no encontrado",404);
    const posts=(await Post.where({sceneId}).all()).sort((a,b)=>a.id-b.id);
-   const charactersById=new Map(await Promise.all([...new Set(posts.map(p=>p.characterId))].map(async id=>[id,await Character.where({id}).first()] as const)));
+   const charactersById=new Map(await Promise.all([...new Set(posts.flatMap(p=>p.characterId==null?[]:[p.characterId]))].map(async id=>[id,await Character.where({id}).first()] as const)));
    const enriched=await Promise.all(posts.map(async post=>{
     const reactions=await Reaction.where({postId:post.id}).all();
     const comments=await Comment.where({postId:post.id}).all();
-    return {...post,style:liveStyle(post.style as unknown as import("@/lib/narrative/core.mjs").NarrativeSnapshot,charactersById.get(post.characterId)),comments:comments.sort((a,b)=>a.id-b.id).map(c=>({id:c.id,authorName:c.authorName,body:c.body,createdAt:c.createdAt})),reactions:REACTIONS.map(emoji=>({emoji,count:reactions.filter(r=>r.emoji===emoji).length,mine:reactions.some(r=>r.emoji===emoji&&r.userId===user.id)})).filter(r=>r.count)};
+    return {...post,style:liveStyle(post.style as unknown as import("@/lib/narrative/core.mjs").NarrativeSnapshot,post.characterId==null?null:charactersById.get(post.characterId)),comments:comments.sort((a,b)=>a.id-b.id).map(c=>({id:c.id,authorName:c.authorName,body:c.body,createdAt:c.createdAt})),reactions:REACTIONS.map(emoji=>({emoji,count:reactions.filter(r=>r.emoji===emoji).length,mine:reactions.some(r=>r.emoji===emoji&&r.userId===user.id)})).filter(r=>r.count)};
    }));
    const owner=scene.ownerId===user.id;
    const members=owner?(await Member.where({sceneId}).all()).map(m=>({id:m.id,characterName:m.characterName,status:m.status})):[];
@@ -49,7 +49,7 @@ export async function GET(request:Request){
   const memberships=await Member.where({userId:user.id,status:"APPROVED"}).all();
   const invited=await Promise.all(memberships.map(m=>Scene.where({id:m.sceneId}).first()));
   const myPosts=await Post.where({authorId:user.id}).all();
-  const scenes=[...new Map([...publicScenes,...privateScenes,...invited.filter(s=>s!==null&&s!==undefined)].map(s=>[s!.id,s!])).values()].sort((a,b)=>b.id-a.id).map(s=>({...s,myCharacterIds:[...new Set(myPosts.filter(p=>p.sceneId===s.id).map(p=>p.characterId))],locationName:byId.has(s.locationId)?locationPath(byId.get(s.locationId),byId):"Ubicación archivada"}));
+  const scenes=[...new Map([...publicScenes,...privateScenes,...invited.filter(s=>s!==null&&s!==undefined)].map(s=>[s!.id,s!])).values()].sort((a,b)=>b.id-a.id).map(s=>({...s,myCharacterIds:[...new Set(myPosts.filter(p=>p.sceneId===s.id).flatMap(p=>p.characterId==null?[]:[p.characterId]))],locationName:byId.has(s.locationId)?locationPath(byId.get(s.locationId),byId):"Ubicación archivada"}));
   return ok({viewerId:user.id,mediaEnabled:narrativeMediaEnabled(String(user.role)),mediaAdmin:String(user.role)==="ADMIN",characters:styles,locations:locations.map(l=>({id:l.id,name:locationPath(l,byId)})).sort((a,b)=>a.name.localeCompare(b.name,"es")),scenes});
  }catch(error){console.error("NARRATIVE_READ",error);return fail("No se pudo cargar el módulo narrativo.",500);}
 }
@@ -104,6 +104,8 @@ export async function POST(request:Request){
    if(!scene||!canRead(scene,user.id,await membership(scene.id,user.id)))return fail("Rol no encontrado",404);
    if(!canReply(scene,user.id,await membership(scene.id,user.id)))return fail("Participación no permitida",403);
    await db.transaction(async tx=>{
+    const locked=await tx.execute(db.raw.sql`UPDATE public."narrativeScene" SET closed=closed WHERE id=${scene.id} AND NOT closed`.affectedCount().build());
+    if(locked.affectedRows!==1)throw Error("Rol cerrado");
     const active=await tx.orm.public.NarrativeScene.where({id:scene.id}).first();
     if(!active||!canReply(active,user.id,(await tx.orm.public.NarrativeMember.where({sceneId:scene.id,userId:user.id}).first())?.status))throw Error("Participación no permitida");
     const created=await tx.orm.public.NarrativePost.create({...post,sceneId:scene.id});await attach(tx,created.id);
@@ -166,10 +168,12 @@ export async function POST(request:Request){
   if(body.action==="reaction"){
    if(!scene.reactionsEnabled)return fail("Reacciones desactivadas",403);
    if(!REACTIONS.includes(body.emoji)||typeof body.active!=="boolean")return fail("Reacción inválida");
-   const where={postId:post.id,userId:user.id,emoji:body.emoji};
-   const existing=await Reaction.where(where).first();
-   if(body.active&&!existing)await Reaction.create(where);
-   if(!body.active&&existing)await Reaction.where(where).delete();
+      if(body.active)await db.transaction(tx=>tx.execute(db.raw.sql`
+    INSERT INTO public."narrativeReaction" ("postId","userId",emoji) VALUES (${post.id},${user.id},${body.emoji}) ON CONFLICT ("postId","userId",emoji) DO NOTHING
+   `.affectedCount().build()));
+   else await db.transaction(tx=>tx.execute(db.raw.sql`
+    DELETE FROM public."narrativeReaction" WHERE "postId"=${post.id} AND "userId"=${user.id} AND emoji=${body.emoji}
+   `.affectedCount().build()));
    return ok({saved:true});
   }
   return fail("Acción inválida");

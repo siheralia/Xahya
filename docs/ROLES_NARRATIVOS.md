@@ -20,3 +20,6 @@ Editor con bloques de imágenes, compresión JPEG/PNG estáticos en navegador, c
 
 ## Invitaciones e historial
 Acceso de usuario invitado, no solo personaje; la invitación se resuelve por nombre exacto de personaje. Solicitudes para roles públicos bajo aprobación. Lectura y medios privados comparten comprobación de membresía. Historial por personajes propios y ubicación con filtro de título. Borradores por usuario y escena en sessionStorage (persisten al recargar la pestaña, no al cerrarla); imágenes temporales caducan. Cron diario autenticado con CRON_SECRET existente, procesa máximo tres reservas, más limpieza manual. Queda pendiente validar capacidad del cron y paginar consultas para uso masivo. Corregidos errores TypeScript del ORM usando transacciones y fechas ISO tipadas en SQL. No desplegado.
+
+## Revisión de integridad
+Al eliminar un personaje se mantiene su escrito y apariencia de respaldo; los medios huérfanos por eliminación de publicaciones quedan disponibles para limpieza. Escrituras concurrentes de reacción son idempotentes. La limpieza usa lotes acotados de hasta 12 con concurrencia de 4 y límite temporal; evaluar volumen antes de abrir R2. Añadida verificación SQL en PostgreSQL aislado para migraciones, RLS, duplicados y cuota concurrente. Las pruebas aún no se han verificado para este commit.

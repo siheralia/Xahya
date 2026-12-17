@@ -44,7 +44,7 @@ export async function finalizeNarrativeMedia(userId:number,objectId:string){
  const bytes=await readExact(response,row.bytes);
  await validateNarrativeImage(bytes,row.mimeType);
  // Only the server can write this second key. A replay of the client PUT cannot alter it.
- const put=await fetch(signedObjectUrl(config,{method:"PUT",key:"roles/published/"+objectId,type:row.mimeType,size:row.bytes}),{method:"PUT",headers:{"Content-Type":row.mimeType,"Content-Length":String(row.bytes)},body:new Uint8Array(bytes),redirect:"error",signal:AbortSignal.timeout(20_000)});
+ const put=await fetch(signedObjectUrl(config,{method:"PUT",key:"roles/published/"+objectId,type:row.mimeType,size:row.bytes}),{method:"PUT",headers:{"Content-Type":row.mimeType,"Content-Length":String(row.bytes),"Cache-Control":"private, no-store"},body:new Uint8Array(bytes),redirect:"error",signal:AbortSignal.timeout(20_000)});
  if(!put.ok)throw Error("No se pudo guardar la imagen validada");
  const readyUntil=new Date(Date.now()+86_400_000);
  const saved=await db.transaction(tx=>tx.execute(db.raw.sql`
@@ -88,7 +88,7 @@ export async function discardNarrativeMedia(id:number,userId:number,expiredOnly=
    UPDATE public."narrativeMedia" SET status='DELETING'
    WHERE id=${id} AND "ownerId"=${userId} AND "postId" IS NULL AND
    ((status IN ('RESERVED','READY') AND (${!expiredOnly} OR "expiresAt"<${now.toISOString()}::timestamptz))
-    OR (status='FINALIZING' AND "expiresAt"<${now.toISOString()}::timestamptz))
+    OR (status='FINALIZING' AND "expiresAt"<${now.toISOString()}::timestamptz) OR status='ATTACHED')
   `.affectedCount().build()));
   if(claimed.affectedRows!==1)return false;
  }
@@ -115,7 +115,7 @@ export async function narrativeMediaDownload(userId:number,id:number){
  const row=await media.where({id}).first();
  if(!row)return null;
  if(row.status==="READY"){
-  if(row.ownerId!==userId)return null;
+  if(row.ownerId!==userId||new Date(row.expiresAt.toString()).getTime()<=Date.now())return null;
  }else if(row.status==="ATTACHED"&&row.postId){
   const post=await db.orm.public.NarrativePost.where({id:row.postId}).first();
   const scene=post?await db.orm.public.NarrativeScene.where({id:post.sceneId}).first():null;
@@ -127,10 +127,10 @@ export async function narrativeMediaDownload(userId:number,id:number){
 export async function cleanupNarrativeMedia(){
  const now=Date.now();
  const groups=await Promise.all(["READY","ATTACHED"].map(status=>media.where({status,pendingReleased:false}).all()));
- const expired=await Promise.all(["RESERVED","FINALIZING","READY","DELETING"].map(status=>media.where({status,postId:null}).all()));
+ const expired=await Promise.all(["RESERVED","FINALIZING","READY","DELETING","ATTACHED"].map(status=>media.where({status,postId:null}).all()));
  const candidates=[...new Map([...expired.flat(),...groups.flat()].filter(r=>now-new Date(r.uploadExpiresAt.toString()).getTime()>=600000&&(
   (!r.pendingReleased&&["READY","ATTACHED"].includes(r.status))||
-  (r.postId==null&&(r.status==="DELETING"||new Date(r.expiresAt.toString()).getTime()<now))
+  (r.postId==null&&(r.status==="DELETING"||r.status==="ATTACHED"||new Date(r.expiresAt.toString()).getTime()<now))
  )).map(r=>[r.id,r])).values()].sort((a,b)=>a.id-b.id).slice(0,3);
  let cleaned=0;
  for(const row of candidates){

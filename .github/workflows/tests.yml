@@ -72,6 +72,26 @@ jobs:
         run: node --test tests/pch-postgres.integration.mjs
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/xahya_w04
+      - name: Initialize isolated narrative tables
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d xahya_w04 -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE TABLE public."user" (id integer PRIMARY KEY);
+          CREATE TABLE public."character" (id integer PRIMARY KEY);
+          CREATE TABLE public."worldLocation" (id integer PRIMARY KEY);
+          INSERT INTO public."user" VALUES (1),(2);
+          INSERT INTO public."character" VALUES (1),(2);
+          INSERT INTO public."worldLocation" VALUES (1);
+          SQL
+          psql -h localhost -U postgres -d xahya_w04 -v ON_ERROR_STOP=1 -f migrations/20261217160000_narrative_roles.sql
+          psql -h localhost -U postgres -d xahya_w04 -v ON_ERROR_STOP=1 -f migrations/20261217162500_narrative_media_reservations.sql
+      - name: Narrative PostgreSQL migrations and quota integration
+        run: node --test tests/narrative-postgres.integration.mjs
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/xahya_w04
       - name: Generate Next.js route types
         run: npx next typegen
       - name: TypeScript typecheck

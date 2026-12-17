@@ -1,0 +1,115 @@
+import { auth } from "@clerk/nextjs/server";
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { canRead,canReply,normalizeStyle,normalizeBlocks,snapshotStyle,REACTIONS } from "@/lib/narrative/core.mjs";
+
+const fail = (error:string,status=400) => NextResponse.json({error},{status});
+const ok = (data:unknown) => NextResponse.json(data,{headers:{"Cache-Control":"private, no-store"}});
+const validId = (id:unknown) => typeof id==="number" && Number.isSafeInteger(id) && id>0;
+async function currentUser(){
+ const {userId:clerkId}=await auth();
+ return clerkId ? await db.orm.public.User.where({clerkId}).first() : null;
+}
+function locationPath(location:any,locations:Map<number,any>){
+ const names:string[]=[];const visited=new Set<number>();
+ for(let node=location;node && !visited.has(Number(node.id));node=locations.get(Number(node.parentId))){
+  visited.add(Number(node.id)); names.unshift(node.name);
+ }
+ return names.join(" › ");
+}
+export async function GET(request:Request){
+ const user=await currentUser();if(!user)return fail("Inicia sesión",401);
+ const {NarrativeScene:Scene,NarrativePost:Post,NarrativeComment:Comment,NarrativeReaction:Reaction,NarrativeStyle:Style,Character,WorldLocation}=db.orm.public;
+ const params=new URL(request.url).searchParams;
+ const sceneId=Number(params.get("scene"));
+ try{
+  if(validId(sceneId)){
+   const scene=await Scene.where({id:sceneId}).first();
+   if(!scene || !canRead(scene,user.id))return fail("Rol no encontrado",404);
+   const posts=(await Post.where({sceneId}).all()).sort((a,b)=>a.id-b.id);
+   const enriched=await Promise.all(posts.map(async post=>{
+    const reactions=await Reaction.where({postId:post.id}).all();
+    const comments=await Comment.where({postId:post.id}).all();
+    return {...post,comments:comments.sort((a,b)=>a.id-b.id).map(c=>({id:c.id,authorName:c.authorName,body:c.body,createdAt:c.createdAt})),reactions:REACTIONS.map(emoji=>({emoji,count:reactions.filter(r=>r.emoji===emoji).length,mine:reactions.some(r=>r.emoji===emoji&&r.userId===user.id)})).filter(r=>r.count)};
+   }));
+   return ok({scene,posts:enriched,canReply:canReply(scene,user.id),owner:scene.ownerId===user.id});
+  }
+  const characters=await Character.where({userId:user.id}).all();
+  const styles=await Promise.all(characters.map(async c=>({id:c.id,name:c.name,flair:c.flair,themePalette:c.themePalette,settings:normalizeStyle((await Style.where({characterId:c.id}).first())?.settings)})));
+  const locations=await WorldLocation.where({publicationStatus:"PUBLISHED"}).all();
+  const byId=new Map(locations.map(l=>[Number(l.id),l]));
+  const publicScenes=await Scene.where({visibility:"PUBLIC"}).all();
+  const privateScenes=await Scene.where({ownerId:user.id,visibility:"PRIVATE"}).all();
+  const scenes=[...publicScenes,...privateScenes].sort((a,b)=>b.id-a.id).map(s=>({...s,locationName:byId.has(s.locationId)?locationPath(byId.get(s.locationId),byId):"Ubicación archivada"}));
+  return ok({characters:styles,locations:locations.map(l=>({id:l.id,name:locationPath(l,byId)})).sort((a,b)=>a.name.localeCompare(b.name,"es")),scenes});
+ }catch(error){console.error("NARRATIVE_READ",error);return fail("No se pudo cargar el módulo narrativo.",500);}
+}
+export async function POST(request:Request){
+ const user=await currentUser();if(!user)return fail("Inicia sesión",401);
+ if(request.headers.get("origin")!==new URL(request.url).origin)return fail("Origen inválido",403);
+ const raw=await request.text();if(raw.length>150000)return fail("Solicitud demasiado grande",413);
+ let body:any;try{body=JSON.parse(raw)}catch{return fail("Solicitud inválida")}
+ const {NarrativeScene:Scene,NarrativePost:Post,NarrativeComment:Comment,NarrativeReaction:Reaction,NarrativeStyle:Style,Character,WorldLocation}=db.orm.public;
+ try{
+  if(body?.action==="style"||body?.action==="create"||body?.action==="reply"){
+   if(!validId(body.characterId))return fail("Personaje inválido");
+   const character=await Character.where({id:body.characterId,userId:user.id}).first();
+   if(!character)return fail("Personaje no encontrado",404);
+   if(body.action==="style"){
+    const settings=normalizeStyle(body.settings);
+    const previous=await Style.where({characterId:character.id}).first();
+    if(previous)await Style.where({id:previous.id}).update({settings});
+    else await Style.create({characterId:character.id,settings});
+    return ok({settings});
+   }
+   let blocks;try{blocks=normalizeBlocks(body.blocks)}catch{return fail("Escrito inválido")}
+   const settings=(await Style.where({characterId:character.id}).first())?.settings;
+   const post={authorId:user.id,characterId:character.id,characterName:character.name,style:snapshotStyle(character,settings),body:blocks};
+   if(body.action==="create"){
+    const title=typeof body.title==="string"?body.title.trim():"";
+    if(!title||title.length>160||!validId(body.locationId))return fail("Título o lugar inválidos");
+    if(!["PUBLIC","PRIVATE"].includes(body.visibility)||!["OPEN","SOLO"].includes(body.participation))return fail("Configuración inválida");
+    const location=await WorldLocation.where({id:body.locationId,publicationStatus:"PUBLISHED"}).first();
+    if(!location)return fail("Lugar no publicado");
+    const narrativeDate=typeof body.narrativeDate==="string"?body.narrativeDate.trim().slice(0,120):null;
+    const scene=await db.transaction(async tx=>{
+     const scene=await tx.orm.public.NarrativeScene.create({ownerId:user.id,locationId:location.id,title,visibility:body.visibility,participation:body.participation,narrativeDate,commentsEnabled:body.commentsEnabled!==false,reactionsEnabled:body.reactionsEnabled!==false});
+     await tx.orm.public.NarrativePost.create({...post,sceneId:scene.id});
+     return scene;
+    });
+    return ok({sceneId:scene.id});
+   }
+   if(!validId(body.sceneId))return fail("Rol inválido");
+   const scene=await Scene.where({id:body.sceneId}).first();
+   if(!scene||!canRead(scene,user.id))return fail("Rol no encontrado",404);
+   if(!canReply(scene,user.id))return fail("Participación no permitida",403);
+   await Post.create({...post,sceneId:scene.id});return ok({sceneId:scene.id});
+  }
+  if(body?.action==="close"){
+   if(!validId(body.sceneId))return fail("Rol inválido");
+   const scene=await Scene.where({id:body.sceneId,ownerId:user.id}).first();
+   if(!scene)return fail("Rol no encontrado",404);
+   await Scene.where({id:scene.id,ownerId:user.id}).update({closed:true});return ok({closed:true});
+  }
+  if(!validId(body?.postId))return fail("Publicación inválida");
+  const post=await Post.where({id:body.postId}).first();
+  const scene=post?await Scene.where({id:post.sceneId}).first():null;
+  if(!post||!scene||!canRead(scene,user.id))return fail("Publicación no encontrada",404);
+  if(body.action==="comment"){
+   if(!scene.commentsEnabled)return fail("Comentarios desactivados",403);
+   const comment=typeof body.comment==="string"?body.comment.trim():"";
+   if(!comment||comment.length>2000)return fail("Comentario inválido");
+   await Comment.create({postId:post.id,authorId:user.id,authorName:user.name||"Jugador",body:comment});return ok({saved:true});
+  }
+  if(body.action==="reaction"){
+   if(!scene.reactionsEnabled)return fail("Reacciones desactivadas",403);
+   if(!REACTIONS.includes(body.emoji)||typeof body.active!=="boolean")return fail("Reacción inválida");
+   const where={postId:post.id,userId:user.id,emoji:body.emoji};
+   const existing=await Reaction.where(where).first();
+   if(body.active&&!existing)await Reaction.create(where);
+   if(!body.active&&existing)await Reaction.where(where).delete();
+   return ok({saved:true});
+  }
+  return fail("Acción inválida");
+ }catch(error){console.error("NARRATIVE_WRITE",error);return fail("No se pudo guardar el cambio.",500);}
+}

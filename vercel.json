@@ -18,6 +18,10 @@
     {
       "path": "/api/cron/role-salaries",
       "schedule": "10 2 * * *"
+    },
+    {
+      "path": "/api/cron/narrative-media",
+      "schedule": "25 2 * * *"
     }
   ]
 }

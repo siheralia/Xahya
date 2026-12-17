@@ -10,6 +10,7 @@ import { Menu, UserRound, Store, ShoppingBag, Dices, Castle, Settings, CircleHel
 type Character = { id: number; name: string };
 
 const sectionMap: Record<string, { label: string; color: string }> = {
+  roles: { label: "Roles", color: "text-violet-300/70" },
   casino: { label: "Casino", color: "text-amber-300/70" },
   characters: { label: "Personajes", color: "text-cyan-300/70" },
   profile: { label: "Perfil", color: "text-violet-300/70" },
@@ -184,6 +185,9 @@ export default function NavigationShell({
             >
               <Link href="/profile" className={pathname === "/profile" ? "xahya-nav-active" : ""}>
                 <UserRound size={17} aria-hidden="true" className="inline-block align-text-bottom mr-2" />Mi perfil
+              </Link>
+              <Link href="/roles" className={pathname.startsWith("/roles") ? "xahya-nav-active" : ""}>
+                <BookOpen size={17} aria-hidden="true" className="inline-block align-text-bottom mr-2" />Roles narrativos
               </Link>
               <Link href="/businesses/catalog" className={pathname.startsWith("/businesses") ? "xahya-nav-active" : ""}>
                 <Store size={17} aria-hidden="true" className="inline-block align-text-bottom mr-2" />Negocios

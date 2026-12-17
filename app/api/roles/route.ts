@@ -31,10 +31,11 @@ export async function GET(request:Request){
    if(!scene || !canRead(scene,user.id,member))return fail("Rol no encontrado",404);
    const posts=(await Post.where({sceneId}).all()).sort((a,b)=>a.id-b.id);
    const charactersById=new Map(await Promise.all([...new Set(posts.flatMap(p=>p.characterId==null?[]:[p.characterId]))].map(async id=>[id,await Character.where({id}).first()] as const)));
+   const stylesById=new Map(await Promise.all([...charactersById.keys()].map(async id=>[id,(await Style.where({characterId:id}).first())?.settings] as const)));
    const enriched=await Promise.all(posts.map(async post=>{
     const reactions=await Reaction.where({postId:post.id}).all();
     const comments=await Comment.where({postId:post.id}).all();
-    return {...post,style:liveStyle(post.style as unknown as import("@/lib/narrative/core.mjs").NarrativeSnapshot,post.characterId==null?null:charactersById.get(post.characterId)),comments:comments.sort((a,b)=>a.id-b.id).map(c=>({id:c.id,authorName:c.authorName,body:c.body,createdAt:c.createdAt})),reactions:REACTIONS.map(emoji=>({emoji,count:reactions.filter(r=>r.emoji===emoji).length,mine:reactions.some(r=>r.emoji===emoji&&r.userId===user.id)})).filter(r=>r.count)};
+    return {...post,style:liveStyle(post.style as unknown as import("@/lib/narrative/core.mjs").NarrativeSnapshot,post.characterId==null?null:charactersById.get(post.characterId),post.characterId==null?undefined:stylesById.get(post.characterId)),comments:comments.sort((a,b)=>a.id-b.id).map(c=>({id:c.id,authorName:c.authorName,body:c.body,createdAt:c.createdAt})),reactions:REACTIONS.map(emoji=>({emoji,count:reactions.filter(r=>r.emoji===emoji).length,mine:reactions.some(r=>r.emoji===emoji&&r.userId===user.id)})).filter(r=>r.count)};
    }));
    const owner=scene.ownerId===user.id;
    const members=owner?(await Member.where({sceneId}).all()).map(m=>({id:m.id,characterName:m.characterName,status:m.status})):[];

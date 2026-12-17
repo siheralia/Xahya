@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {normalizeStyle,snapshotStyle,liveStyle,normalizeBlocks,FRAME_PRESETS,frameLines,resolveNarrativeColor} from "../lib/narrative/core.mjs";
+test("Guha quote and Sarya bold presets preserve Unicode frames and line breaks",()=>{
+ const guha=normalizeStyle(FRAME_PRESETS.guha),sarya=normalizeStyle(FRAME_PRESETS.sarya);
+ assert.equal(guha.actionEffect,"quote");
+ assert.equal(guha.titleEffect,"bold");
+ assert.equal(sarya.actionEffect,"bold");
+ assert.equal(sarya.titleEffect,"mono");
+ assert.equal(sarya.dialogueStart,"｡˚ ° ✧");
+ assert.equal(sarya.frame.split("\n")[1],"        ✧ ⁺   .   ⟐ ⌖");
+ assert.equal(guha.frame.split("\n").length,3);
+ assert.deepEqual(normalizeBlocks([{kind:"title",text:"Título"}]),[{kind:"title",text:"Título"}]);
+});
+test("frame color references follow palette, fixed colors remain literal, invalid values are rejected",()=>{
+ const character={name:"Guha",flair:"🌙",themePalette:{primary:"#abcdef",accent:"#123456"}};
+ const style=snapshotStyle(character,{frame:"{name}\n  {flair}",frameColor:"accent",frameLineColors:["#ffffff",""],actionEffect:"quote"});
+ assert.deepEqual(frameLines(style,character.name),[{text:"Guha",color:"#ffffff"},{text:"  🌙",color:"accent"}]);
+ assert.equal(resolveNarrativeColor(style.palette,"accent"),"#123456");
+ assert.equal(resolveNarrativeColor(style.palette,"#ffffff"),"#ffffff");
+ const changed=liveStyle(style,{...character,flair:"✨",themePalette:{accent:"#654321"}},{frame:"Nuevo {flair}",frameColor:"accent",actionEffect:"bold"});
+ assert.equal(frameLines(changed,"Guha")[0].text,"Nuevo ✨");
+ assert.equal(resolveNarrativeColor(changed.palette,"accent"),"#654321");
+ assert.equal(changed.actionEffect,"quote");
+ const invalid=normalizeStyle({frame:"A\r\nB\u0000",frameColor:"url(bad)",frameLineColors:["red","#112233"],actionEffect:"script"});
+ assert.equal(invalid.frame,"A\nB");
+ assert.equal(invalid.frameColor,"primary");
+ assert.deepEqual(invalid.frameLineColors,["","#112233"]);
+ assert.equal(invalid.actionEffect,"italic");
+ assert.equal(normalizeStyle({actionItalic:false}).actionEffect,"plain");
+});

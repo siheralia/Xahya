@@ -1,7 +1,10 @@
+import { detectRoleImageType } from "./media-format.mjs";
 // Browser compression for static JPEG/PNG only; preserve animated originals.
 export async function prepareRoleImage(file:File):Promise<File>{
- if(!["image/jpeg","image/png","image/gif","image/webp"].includes(file.type))throw Error("Formato no admitido");
  if(file.size>20_000_000)throw Error("La imagen original supera 20 MB");
+ const type=detectRoleImageType(new Uint8Array(await file.slice(0,12).arrayBuffer()));
+ if(!type)throw Error("El archivo no contiene una imagen PNG, JPG, GIF o WebP válida.");
+ if(file.type!==type)file=new File([file],file.name,{type});
  if(file.type==="image/gif"||file.type==="image/webp")return file;
  if(file.type==="image/png"){
   const data=new Uint8Array(await file.arrayBuffer());

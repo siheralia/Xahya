@@ -39,7 +39,17 @@ export async function POST(request:Request){
   }
   return result({error:"Acción inválida"},400);
  }catch(error){
-  console.error("NARRATIVE_MEDIA",error instanceof Error?error.name:"Unknown");
-  return result({error:"No se pudo procesar la imagen. Comprueba el formato, tamaño o cuota e inténtalo de nuevo."},400);
+  const action=body?.action;
+  const code=error instanceof Error?error.message:"";
+  // Never log signed URLs, credentials, raw SQL, or user-supplied image content.
+  const known:Record<string,string>={
+   NARRATIVE_R2_CONFIG:"Cloudflare R2 no está configurado correctamente en este despliegue.",
+   NARRATIVE_GLOBAL_QUOTA:"Se alcanzó la cuota global de imágenes.",
+   NARRATIVE_USER_QUOTA:"Se alcanzó tu cuota diaria de imágenes.",
+   "Formato o tamaño inválido":"El formato o tamaño de la imagen no está permitido."
+  };
+  const stage=action==="reserve"?"RESERVE":action==="finalize"?"FINALIZE":action==="cleanup"?"CLEANUP":"OTHER";
+  console.error("NARRATIVE_MEDIA",stage,Object.hasOwn(known,code)?code:"UNEXPECTED",error instanceof Error?error.name:"Unknown");
+  return result({error:Object.hasOwn(known,code)?known[code]:stage==="RESERVE"?"No se pudo registrar la reserva de imagen (R2-RESERVE).":stage==="FINALIZE"?"No se pudo validar o guardar la imagen en Cloudflare (R2-FINALIZE).":"No se pudo procesar la imagen.",code:stage},Object.hasOwn(known,code)?400:503);
  }
 }

@@ -944,3 +944,55 @@ model GenericSkillTemplate {
   @@index([parentTemplateId])
   @@index([enabled])
 }
+
+model NarrativeScene {
+  id Int @id @default(autoincrement())
+  ownerId Int
+  locationId Int
+  title String
+  visibility String @default("PUBLIC")
+  participation String @default("OPEN")
+  closed Boolean @default(false)
+  commentsEnabled Boolean @default(true)
+  reactionsEnabled Boolean @default(true)
+  narrativeDate String?
+  createdAt DateTime @default(now())
+  @@index([locationId])
+  @@map("narrativeScene")
+}
+model NarrativePost {
+  id Int @id @default(autoincrement())
+  sceneId Int
+  characterId Int
+  authorId Int
+  characterName String
+  style Json
+  body Json
+  createdAt DateTime @default(now())
+  @@index([sceneId,id])
+  @@map("narrativePost")
+}
+model NarrativeComment {
+  id Int @id @default(autoincrement())
+  postId Int
+  authorId Int
+  authorName String
+  body String
+  createdAt DateTime @default(now())
+  @@index([postId,id])
+  @@map("narrativeComment")
+}
+model NarrativeReaction {
+  id Int @id @default(autoincrement())
+  postId Int
+  userId Int
+  emoji String
+  @@unique([postId,userId,emoji])
+  @@map("narrativeReaction")
+}
+model NarrativeStyle {
+  id Int @id @default(autoincrement())
+  characterId Int @unique
+  settings Json
+  @@map("narrativeStyle")
+}

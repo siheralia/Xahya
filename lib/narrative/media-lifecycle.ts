@@ -2,6 +2,7 @@ import sharp from "sharp";
 import { db } from "@/lib/db";
 import { configFromEnv,signedObjectUrl,matchesImageSignature } from "./r2.mjs";
 import { canRead } from "./core.mjs";
+import { membership } from "./membership";
 
 const media = db.orm.public.NarrativeMedia;
 const validObjectId = (id:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id);
@@ -33,10 +34,10 @@ export async function finalizeNarrativeMedia(userId:number,objectId:string){
  if(!row)throw Error("Archivo no encontrado");
  if(row.status==="READY")return {id:row.id};
  const now=new Date(),lease=new Date(now.getTime()+900_000);
- const claimed=await db.execute(db.raw.sql`
-  UPDATE public."narrativeMedia" SET status='FINALIZING',"expiresAt"=${lease}
-  WHERE id=${row.id} AND "ownerId"=${userId} AND status='RESERVED' AND "expiresAt">${now}
- `.affectedCount().build());
+ const claimed=await db.transaction(tx=>tx.execute(db.raw.sql`
+  UPDATE public."narrativeMedia" SET status='FINALIZING',"expiresAt"=${lease.toISOString()}::timestamptz
+  WHERE id=${row.id} AND "ownerId"=${userId} AND status='RESERVED' AND "expiresAt">${now.toISOString()}::timestamptz
+ `.affectedCount().build()));
  if(claimed.affectedRows!==1)throw Error("Archivo expirado o en validación");
  const config=configFromEnv();
  const response=await fetch(signedObjectUrl(config,{method:"GET",key:"roles/pending/"+objectId}),{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(20_000)});
@@ -46,10 +47,10 @@ export async function finalizeNarrativeMedia(userId:number,objectId:string){
  const put=await fetch(signedObjectUrl(config,{method:"PUT",key:"roles/published/"+objectId,type:row.mimeType,size:row.bytes}),{method:"PUT",headers:{"Content-Type":row.mimeType,"Content-Length":String(row.bytes)},body:new Uint8Array(bytes),redirect:"error",signal:AbortSignal.timeout(20_000)});
  if(!put.ok)throw Error("No se pudo guardar la imagen validada");
  const readyUntil=new Date(Date.now()+86_400_000);
- const saved=await db.execute(db.raw.sql`
- UPDATE public."narrativeMedia" SET status='READY',"expiresAt"=${readyUntil}
+ const saved=await db.transaction(tx=>tx.execute(db.raw.sql`
+ UPDATE public."narrativeMedia" SET status='READY',"expiresAt"=${readyUntil.toISOString()}::timestamptz
  WHERE id=${row.id} AND status='FINALIZING'
- `.affectedCount().build());
+ `.affectedCount().build()));
  if(saved.affectedRows!==1)throw Error("Reserva vencida durante la validación");
  return {id:row.id};
 }
@@ -83,12 +84,12 @@ export async function discardNarrativeMedia(id:number,userId:number,expiredOnly=
  if(Date.now()-new Date(row.uploadExpiresAt.toString()).getTime()<600_000)return false;
  if(row.status!=="DELETING"){
   // A failed finalization is eligible only after its lease; attached media never discarded here.
-  const claimed=await db.execute(db.raw.sql`
+  const claimed=await db.transaction(tx=>tx.execute(db.raw.sql`
    UPDATE public."narrativeMedia" SET status='DELETING'
    WHERE id=${id} AND "ownerId"=${userId} AND "postId" IS NULL AND
-   ((status IN ('RESERVED','READY') AND (${!expiredOnly} OR "expiresAt"<${now}))
-    OR (status='FINALIZING' AND "expiresAt"<${now}))
-  `.affectedCount().build());
+   ((status IN ('RESERVED','READY') AND (${!expiredOnly} OR "expiresAt"<${now.toISOString()}::timestamptz))
+    OR (status='FINALIZING' AND "expiresAt"<${now.toISOString()}::timestamptz))
+  `.affectedCount().build()));
   if(claimed.affectedRows!==1)return false;
  }
  await deleteKey("roles/pending/"+row.objectId);
@@ -118,7 +119,24 @@ export async function narrativeMediaDownload(userId:number,id:number){
  }else if(row.status==="ATTACHED"&&row.postId){
   const post=await db.orm.public.NarrativePost.where({id:row.postId}).first();
   const scene=post?await db.orm.public.NarrativeScene.where({id:post.sceneId}).first():null;
-  if(!scene||!canRead(scene,userId))return null;
+  if(!scene||!canRead(scene,userId,await membership(scene.id,userId)))return null;
  }else return null;
  return signedObjectUrl(configFromEnv(),{method:"GET",key:"roles/published/"+row.objectId,expires:120});
+}
+
+export async function cleanupNarrativeMedia(){
+ const now=Date.now();
+ const groups=await Promise.all(["READY","ATTACHED"].map(status=>media.where({status,pendingReleased:false}).all()));
+ const expired=await Promise.all(["RESERVED","FINALIZING","READY","DELETING"].map(status=>media.where({status,postId:null}).all()));
+ const candidates=[...new Map([...expired.flat(),...groups.flat()].filter(r=>now-new Date(r.uploadExpiresAt.toString()).getTime()>=600000&&(
+  (!r.pendingReleased&&["READY","ATTACHED"].includes(r.status))||
+  (r.postId==null&&(r.status==="DELETING"||new Date(r.expiresAt.toString()).getTime()<now))
+ )).map(r=>[r.id,r])).values()].sort((a,b)=>a.id-b.id).slice(0,3);
+ let cleaned=0;
+ for(const row of candidates){
+  if(row.postId==null&&(row.status==="DELETING"||new Date(row.expiresAt.toString()).getTime()<now)){
+   if(await discardNarrativeMedia(row.id,row.ownerId,true))cleaned++;
+  }else if(await releasePending(row.id))cleaned++;
+ }
+ return {cleaned,processed:candidates.length};
 }

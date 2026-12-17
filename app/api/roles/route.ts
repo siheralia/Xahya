@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { membership } from "@/lib/narrative/membership";
 import { narrativeMediaEnabled } from "@/lib/narrative/media-permissions";
 import { canRead,canReply,normalizeStyle,normalizeBlocks,snapshotStyle,liveStyle,REACTIONS } from "@/lib/narrative/core.mjs";
 
@@ -20,13 +21,14 @@ function locationPath(location:any,locations:Map<number,any>){
 }
 export async function GET(request:Request){
  const user=await currentUser();if(!user)return fail("Inicia sesión",401);
- const {NarrativeScene:Scene,NarrativePost:Post,NarrativeComment:Comment,NarrativeReaction:Reaction,NarrativeStyle:Style,Character,WorldLocation}=db.orm.public;
+ const {NarrativeScene:Scene,NarrativePost:Post,NarrativeComment:Comment,NarrativeReaction:Reaction,NarrativeStyle:Style,NarrativeMember:Member,Character,WorldLocation}=db.orm.public;
  const params=new URL(request.url).searchParams;
  const sceneId=Number(params.get("scene"));
  try{
   if(validId(sceneId)){
    const scene=await Scene.where({id:sceneId}).first();
-   if(!scene || !canRead(scene,user.id))return fail("Rol no encontrado",404);
+   const member=scene?await membership(scene.id,user.id):null;
+   if(!scene || !canRead(scene,user.id,member))return fail("Rol no encontrado",404);
    const posts=(await Post.where({sceneId}).all()).sort((a,b)=>a.id-b.id);
    const charactersById=new Map(await Promise.all([...new Set(posts.map(p=>p.characterId))].map(async id=>[id,await Character.where({id}).first()] as const)));
    const enriched=await Promise.all(posts.map(async post=>{
@@ -34,7 +36,9 @@ export async function GET(request:Request){
     const comments=await Comment.where({postId:post.id}).all();
     return {...post,style:liveStyle(post.style as unknown as import("@/lib/narrative/core.mjs").NarrativeSnapshot,charactersById.get(post.characterId)),comments:comments.sort((a,b)=>a.id-b.id).map(c=>({id:c.id,authorName:c.authorName,body:c.body,createdAt:c.createdAt})),reactions:REACTIONS.map(emoji=>({emoji,count:reactions.filter(r=>r.emoji===emoji).length,mine:reactions.some(r=>r.emoji===emoji&&r.userId===user.id)})).filter(r=>r.count)};
    }));
-   return ok({scene,posts:enriched,canReply:canReply(scene,user.id),owner:scene.ownerId===user.id});
+   const owner=scene.ownerId===user.id;
+   const members=owner?(await Member.where({sceneId}).all()).map(m=>({id:m.id,characterName:m.characterName,status:m.status})):[];
+   return ok({scene,posts:enriched,canReply:canReply(scene,user.id,member),owner,members,member,canRequest:!owner&&!scene.closed&&scene.visibility==="PUBLIC"&&scene.participation==="APPROVAL"&&!member});
   }
   const characters=await Character.where({userId:user.id}).all();
   const styles=await Promise.all(characters.map(async c=>({id:c.id,name:c.name,flair:c.flair,themePalette:c.themePalette,settings:normalizeStyle((await Style.where({characterId:c.id}).first())?.settings)})));
@@ -42,8 +46,11 @@ export async function GET(request:Request){
   const byId=new Map(locations.map(l=>[Number(l.id),l]));
   const publicScenes=await Scene.where({visibility:"PUBLIC"}).all();
   const privateScenes=await Scene.where({ownerId:user.id,visibility:"PRIVATE"}).all();
-  const scenes=[...publicScenes,...privateScenes].sort((a,b)=>b.id-a.id).map(s=>({...s,locationName:byId.has(s.locationId)?locationPath(byId.get(s.locationId),byId):"Ubicación archivada"}));
-  return ok({mediaEnabled:narrativeMediaEnabled(String(user.role)),mediaAdmin:String(user.role)==="ADMIN",characters:styles,locations:locations.map(l=>({id:l.id,name:locationPath(l,byId)})).sort((a,b)=>a.name.localeCompare(b.name,"es")),scenes});
+  const memberships=await Member.where({userId:user.id,status:"APPROVED"}).all();
+  const invited=await Promise.all(memberships.map(m=>Scene.where({id:m.sceneId}).first()));
+  const myPosts=await Post.where({authorId:user.id}).all();
+  const scenes=[...new Map([...publicScenes,...privateScenes,...invited.filter(s=>s!==null&&s!==undefined)].map(s=>[s!.id,s!])).values()].sort((a,b)=>b.id-a.id).map(s=>({...s,myCharacterIds:[...new Set(myPosts.filter(p=>p.sceneId===s.id).map(p=>p.characterId))],locationName:byId.has(s.locationId)?locationPath(byId.get(s.locationId),byId):"Ubicación archivada"}));
+  return ok({viewerId:user.id,mediaEnabled:narrativeMediaEnabled(String(user.role)),mediaAdmin:String(user.role)==="ADMIN",characters:styles,locations:locations.map(l=>({id:l.id,name:locationPath(l,byId)})).sort((a,b)=>a.name.localeCompare(b.name,"es")),scenes});
  }catch(error){console.error("NARRATIVE_READ",error);return fail("No se pudo cargar el módulo narrativo.",500);}
 }
 export async function POST(request:Request){
@@ -51,7 +58,7 @@ export async function POST(request:Request){
  if(request.headers.get("origin")!==new URL(request.url).origin)return fail("Origen inválido",403);
  const raw=await request.text();if(raw.length>150000)return fail("Solicitud demasiado grande",413);
  let body:any;try{body=JSON.parse(raw)}catch{return fail("Solicitud inválida")}
- const {NarrativeScene:Scene,NarrativePost:Post,NarrativeComment:Comment,NarrativeReaction:Reaction,NarrativeStyle:Style,Character,WorldLocation}=db.orm.public;
+ const {NarrativeScene:Scene,NarrativePost:Post,NarrativeComment:Comment,NarrativeReaction:Reaction,NarrativeStyle:Style,NarrativeMember:Member,Character,WorldLocation}=db.orm.public;
  try{
   if(body?.action==="style"||body?.action==="create"||body?.action==="reply"){
    if(!validId(body.characterId))return fail("Personaje inválido");
@@ -80,12 +87,12 @@ export async function POST(request:Request){
    if(body.action==="create"){
     const title=typeof body.title==="string"?body.title.trim():"";
     if(!title||title.length>160||!validId(body.locationId))return fail("Título o lugar inválidos");
-    if(!["PUBLIC","PRIVATE"].includes(body.visibility)||!["OPEN","SOLO"].includes(body.participation))return fail("Configuración inválida");
+    if(!["PUBLIC","PRIVATE"].includes(body.visibility)||!["OPEN","SOLO","INVITED","APPROVAL"].includes(body.participation))return fail("Configuración inválida");
     const location=await WorldLocation.where({id:body.locationId,publicationStatus:"PUBLISHED"}).first();
     if(!location)return fail("Lugar no publicado");
     const narrativeDate=typeof body.narrativeDate==="string"?body.narrativeDate.trim().slice(0,120):null;
     const scene=await db.transaction(async tx=>{
-     const scene=await tx.orm.public.NarrativeScene.create({ownerId:user.id,locationId:location.id,title,visibility:body.visibility,participation:body.participation,narrativeDate,commentsEnabled:body.commentsEnabled!==false,reactionsEnabled:body.reactionsEnabled!==false});
+     const scene=await tx.orm.public.NarrativeScene.create({ownerId:user.id,locationId:location.id,title,visibility:body.visibility,participation:body.visibility==="PRIVATE"&&body.participation!=="SOLO"?"INVITED":body.participation,narrativeDate,commentsEnabled:body.commentsEnabled!==false,reactionsEnabled:body.reactionsEnabled!==false});
      const created=await tx.orm.public.NarrativePost.create({...post,sceneId:scene.id});
      await attach(tx,created.id);
      return scene;
@@ -94,13 +101,51 @@ export async function POST(request:Request){
    }
    if(!validId(body.sceneId))return fail("Rol inválido");
    const scene=await Scene.where({id:body.sceneId}).first();
-   if(!scene||!canRead(scene,user.id))return fail("Rol no encontrado",404);
-   if(!canReply(scene,user.id))return fail("Participación no permitida",403);
+   if(!scene||!canRead(scene,user.id,await membership(scene.id,user.id)))return fail("Rol no encontrado",404);
+   if(!canReply(scene,user.id,await membership(scene.id,user.id)))return fail("Participación no permitida",403);
    await db.transaction(async tx=>{
     const active=await tx.orm.public.NarrativeScene.where({id:scene.id}).first();
-    if(!active||!canReply(active,user.id))throw Error("Participación no permitida");
+    if(!active||!canReply(active,user.id,(await tx.orm.public.NarrativeMember.where({sceneId:scene.id,userId:user.id}).first())?.status))throw Error("Participación no permitida");
     const created=await tx.orm.public.NarrativePost.create({...post,sceneId:scene.id});await attach(tx,created.id);
    });return ok({sceneId:scene.id});
+  }
+  if(["invite","approve","removeMember","request"].includes(body?.action)){
+   if(!validId(body.sceneId))return fail("Rol inválido");
+   const scene=await Scene.where({id:body.sceneId}).first();
+   if(!scene)return fail("Rol no encontrado",404);
+   if(body.action==="request"){
+    if(scene.visibility!=="PUBLIC"||scene.participation!=="APPROVAL"||scene.closed||!validId(body.characterId)||scene.ownerId===user.id)return fail("Solicitud no permitida",403);
+    const character=await Character.where({id:body.characterId,userId:user.id}).first();
+    if(!character)return fail("Personaje no encontrado",404);
+    await db.transaction(tx=>tx.execute(db.raw.sql`
+     INSERT INTO public."narrativeMember" ("sceneId","userId",status,"characterName") VALUES (${scene.id},${user.id},'REQUESTED',${character.name})
+     ON CONFLICT ("sceneId","userId") DO NOTHING
+    `.affectedCount().build()));
+    return ok({saved:true});
+   }
+   if(scene.ownerId!==user.id)return fail("Rol no encontrado",404);
+   if(body.action==="invite"){
+    if(scene.closed||scene.participation==="SOLO")return fail("Rol individual o cerrado");
+    const name=typeof body.name==="string"?body.name.trim():"";
+    if(!name||name.length>160)return fail("Nombre de personaje inválido");
+    const matches=await Character.where({name}).all();
+    if(matches.length!==1)return fail("No hay un personaje único con ese nombre exacto");
+    const target=matches[0];
+    if(target.userId===user.id)return fail("Ya eres el autor");
+    await db.transaction(tx=>tx.execute(db.raw.sql`
+     INSERT INTO public."narrativeMember" ("sceneId","userId",status,"characterName") VALUES (${scene.id},${target.userId},'APPROVED',${target.name})
+     ON CONFLICT ("sceneId","userId") DO UPDATE SET status='APPROVED',"characterName"=EXCLUDED."characterName"
+    `.affectedCount().build()));
+   }else{
+    if(!validId(body.memberId))return fail("Participante inválido");
+    const member=await Member.where({id:body.memberId,sceneId:scene.id}).first();
+    if(!member)return fail("Participante no encontrado",404);
+    if(body.action==="approve"){
+     if(scene.closed||scene.participation==="SOLO")return fail("Rol individual o cerrado");
+     await Member.where({id:member.id,sceneId:scene.id}).update({status:"APPROVED"});
+    }else await Member.where({id:member.id,sceneId:scene.id}).delete();
+   }
+   return ok({saved:true});
   }
   if(body?.action==="close"){
    if(!validId(body.sceneId))return fail("Rol inválido");
@@ -111,7 +156,7 @@ export async function POST(request:Request){
   if(!validId(body?.postId))return fail("Publicación inválida");
   const post=await Post.where({id:body.postId}).first();
   const scene=post?await Scene.where({id:post.sceneId}).first():null;
-  if(!post||!scene||!canRead(scene,user.id))return fail("Publicación no encontrada",404);
+  if(!post||!scene||!canRead(scene,user.id,await membership(scene.id,user.id)))return fail("Publicación no encontrada",404);
   if(body.action==="comment"){
    if(!scene.commentsEnabled)return fail("Comentarios desactivados",403);
    const comment=typeof body.comment==="string"?body.comment.trim():"";

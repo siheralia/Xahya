@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { narrativeMediaEnabled } from "@/lib/narrative/media-permissions";
 import { reserveNarrativeMedia } from "@/lib/narrative/media-reservation";
-import { finalizeNarrativeMedia,narrativeMediaDownload,releasePending,discardNarrativeMedia } from "@/lib/narrative/media-lifecycle";
+import { finalizeNarrativeMedia,narrativeMediaDownload,cleanupNarrativeMedia } from "@/lib/narrative/media-lifecycle";
 export const runtime="nodejs";
 export const maxDuration=60;
 const headers={"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"};
@@ -35,19 +35,7 @@ export async function POST(request:Request){
   }
   if(body?.action==="finalize"&&typeof body.objectId==="string")return result(await finalizeNarrativeMedia(actor.id,body.objectId));
   if(body?.action==="cleanup"&&String(actor.role)==="ADMIN"){
-   const all=await db.orm.public.NarrativeMedia.all();
-   const now=Date.now();
-   const candidates=all.filter(r=>r.status!=="DELETED"&&now-new Date(r.uploadExpiresAt.toString()).getTime()>=600000&&(
-    (!r.pendingReleased&&["READY","ATTACHED"].includes(r.status))||
-    (r.postId==null&&(r.status==="DELETING"||(["RESERVED","FINALIZING","READY"].includes(r.status)&&new Date(r.expiresAt.toString()).getTime()<now)))
-   )).slice(0,3);
-   let cleaned=0;
-   for(const row of candidates){
-    if(row.postId==null&&(row.status==="DELETING"||new Date(row.expiresAt.toString()).getTime()<now)){
-     if(await discardNarrativeMedia(row.id,row.ownerId,true))cleaned++;
-    }else if(await releasePending(row.id))cleaned++;
-   }
-   return result({cleaned,processed:candidates.length});
+   return result(await cleanupNarrativeMedia());
   }
   return result({error:"Acción inválida"},400);
  }catch(error){

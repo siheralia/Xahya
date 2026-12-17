@@ -6,6 +6,6 @@ export const PALETTE_KEYS: string[];
 export function normalizeStyle(input?: unknown): NarrativeSettings;
 export function snapshotStyle(character:{themePalette?:unknown;flair?:string|null},input?:unknown): NarrativeSnapshot;
 export function normalizeBlocks(input:unknown,allowMedia?:boolean): NarrativeBlock[];
-export function canRead(scene:{visibility:string;ownerId:number},userId:number):boolean;
-export function canReply(scene:{visibility:string;ownerId:number;closed:boolean;participation:string},userId:number):boolean;
+export function canRead(scene:{visibility:string;ownerId:number},userId:number,member?:string|null):boolean;
+export function canReply(scene:{visibility:string;ownerId:number;closed:boolean;participation:string},userId:number,member?:string|null):boolean;
 export function liveStyle(saved:NarrativeSnapshot,character?:{themePalette?:unknown;flair?:string|null}|null): NarrativeSnapshot;

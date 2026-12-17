@@ -34,7 +34,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'164772bdc98ad14dbe0d98fd5f4e4be82df94373a247c510582e481506d0e2f9'>;
+  StorageHashBase<'d81b47dfa297814a785ab7f25bbde365dfe97c0343f569e7a28883ceeec5dbfa'>;
 export type ExecutionHash =
   ExecutionHashBase<'c5f81d4235e18c9a9c33300926a446a3a04b19992cd75a347b179b7ee0717e96'>;
 export type ProfileHash =
@@ -624,6 +624,75 @@ export type FieldOutputTypes = {
     readonly MazeTheme: {
       readonly mazeId: CodecTypes['pg/int4@1']['output'];
       readonly themeId: CodecTypes['pg/int4@1']['output'];
+    };
+    readonly NarrativeComment: {
+      readonly id: CodecTypes['pg/int4@1']['output'];
+      readonly postId: CodecTypes['pg/int4@1']['output'];
+      readonly authorId: CodecTypes['pg/int4@1']['output'];
+      readonly authorName: CodecTypes['pg/text@1']['output'];
+      readonly body: CodecTypes['pg/text@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+    };
+    readonly NarrativeMedia: {
+      readonly id: CodecTypes['pg/int4@1']['output'];
+      readonly ownerId: CodecTypes['pg/int4@1']['output'];
+      readonly objectId: CodecTypes['pg/text@1']['output'];
+      readonly mimeType: CodecTypes['pg/text@1']['output'];
+      readonly bytes: CodecTypes['pg/int4@1']['output'];
+      readonly status: CodecTypes['pg/text@1']['output'];
+      readonly postId: CodecTypes['pg/int4@1']['output'] | null;
+      readonly issuedDay: CodecTypes['pg/text@1']['output'];
+      readonly pendingReleased: CodecTypes['pg/bool@1']['output'];
+      readonly uploadExpiresAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly expiresAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+    };
+    readonly NarrativeMediaBudget: {
+      readonly id: CodecTypes['pg/int4@1']['output'];
+      readonly reservedBytes: CodecTypes['pg/int8@1']['output'];
+      readonly issuedDay: CodecTypes['pg/text@1']['output'];
+      readonly issuedCount: CodecTypes['pg/int4@1']['output'];
+    };
+    readonly NarrativeMember: {
+      readonly id: CodecTypes['pg/int4@1']['output'];
+      readonly sceneId: CodecTypes['pg/int4@1']['output'];
+      readonly userId: CodecTypes['pg/int4@1']['output'];
+      readonly status: CodecTypes['pg/text@1']['output'];
+      readonly characterName: CodecTypes['pg/text@1']['output'];
+    };
+    readonly NarrativePost: {
+      readonly id: CodecTypes['pg/int4@1']['output'];
+      readonly sceneId: CodecTypes['pg/int4@1']['output'];
+      readonly characterId: CodecTypes['pg/int4@1']['output'] | null;
+      readonly authorId: CodecTypes['pg/int4@1']['output'];
+      readonly characterName: CodecTypes['pg/text@1']['output'];
+      readonly style: CodecTypes['pg/json@1']['output'];
+      readonly body: CodecTypes['pg/json@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+    };
+    readonly NarrativeReaction: {
+      readonly id: CodecTypes['pg/int4@1']['output'];
+      readonly postId: CodecTypes['pg/int4@1']['output'];
+      readonly userId: CodecTypes['pg/int4@1']['output'];
+      readonly emoji: CodecTypes['pg/text@1']['output'];
+    };
+    readonly NarrativeScene: {
+      readonly id: CodecTypes['pg/int4@1']['output'];
+      readonly ownerId: CodecTypes['pg/int4@1']['output'];
+      readonly locationId: CodecTypes['pg/int4@1']['output'];
+      readonly title: CodecTypes['pg/text@1']['output'];
+      readonly visibility: CodecTypes['pg/text@1']['output'];
+      readonly participation: CodecTypes['pg/text@1']['output'];
+      readonly closed: CodecTypes['pg/bool@1']['output'];
+      readonly commentsEnabled: CodecTypes['pg/bool@1']['output'];
+      readonly reactionsEnabled: CodecTypes['pg/bool@1']['output'];
+      readonly narrativeDate: CodecTypes['pg/text@1']['output'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+    };
+    readonly NarrativeStyle: {
+      readonly id: CodecTypes['pg/int4@1']['output'];
+      readonly characterId: CodecTypes['pg/int4@1']['output'];
+      readonly settings: CodecTypes['pg/json@1']['output'];
     };
     readonly Perk: {
       readonly id: CodecTypes['pg/int4@1']['output'];
@@ -1244,6 +1313,75 @@ export type FieldInputTypes = {
       readonly mazeId: CodecTypes['pg/int4@1']['input'];
       readonly themeId: CodecTypes['pg/int4@1']['input'];
     };
+    readonly NarrativeComment: {
+      readonly id: CodecTypes['pg/int4@1']['input'];
+      readonly postId: CodecTypes['pg/int4@1']['input'];
+      readonly authorId: CodecTypes['pg/int4@1']['input'];
+      readonly authorName: CodecTypes['pg/text@1']['input'];
+      readonly body: CodecTypes['pg/text@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+    };
+    readonly NarrativeMedia: {
+      readonly id: CodecTypes['pg/int4@1']['input'];
+      readonly ownerId: CodecTypes['pg/int4@1']['input'];
+      readonly objectId: CodecTypes['pg/text@1']['input'];
+      readonly mimeType: CodecTypes['pg/text@1']['input'];
+      readonly bytes: CodecTypes['pg/int4@1']['input'];
+      readonly status: CodecTypes['pg/text@1']['input'];
+      readonly postId: CodecTypes['pg/int4@1']['input'] | null;
+      readonly issuedDay: CodecTypes['pg/text@1']['input'];
+      readonly pendingReleased: CodecTypes['pg/bool@1']['input'];
+      readonly uploadExpiresAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly expiresAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+    };
+    readonly NarrativeMediaBudget: {
+      readonly id: CodecTypes['pg/int4@1']['input'];
+      readonly reservedBytes: CodecTypes['pg/int8@1']['input'];
+      readonly issuedDay: CodecTypes['pg/text@1']['input'];
+      readonly issuedCount: CodecTypes['pg/int4@1']['input'];
+    };
+    readonly NarrativeMember: {
+      readonly id: CodecTypes['pg/int4@1']['input'];
+      readonly sceneId: CodecTypes['pg/int4@1']['input'];
+      readonly userId: CodecTypes['pg/int4@1']['input'];
+      readonly status: CodecTypes['pg/text@1']['input'];
+      readonly characterName: CodecTypes['pg/text@1']['input'];
+    };
+    readonly NarrativePost: {
+      readonly id: CodecTypes['pg/int4@1']['input'];
+      readonly sceneId: CodecTypes['pg/int4@1']['input'];
+      readonly characterId: CodecTypes['pg/int4@1']['input'] | null;
+      readonly authorId: CodecTypes['pg/int4@1']['input'];
+      readonly characterName: CodecTypes['pg/text@1']['input'];
+      readonly style: CodecTypes['pg/json@1']['input'];
+      readonly body: CodecTypes['pg/json@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+    };
+    readonly NarrativeReaction: {
+      readonly id: CodecTypes['pg/int4@1']['input'];
+      readonly postId: CodecTypes['pg/int4@1']['input'];
+      readonly userId: CodecTypes['pg/int4@1']['input'];
+      readonly emoji: CodecTypes['pg/text@1']['input'];
+    };
+    readonly NarrativeScene: {
+      readonly id: CodecTypes['pg/int4@1']['input'];
+      readonly ownerId: CodecTypes['pg/int4@1']['input'];
+      readonly locationId: CodecTypes['pg/int4@1']['input'];
+      readonly title: CodecTypes['pg/text@1']['input'];
+      readonly visibility: CodecTypes['pg/text@1']['input'];
+      readonly participation: CodecTypes['pg/text@1']['input'];
+      readonly closed: CodecTypes['pg/bool@1']['input'];
+      readonly commentsEnabled: CodecTypes['pg/bool@1']['input'];
+      readonly reactionsEnabled: CodecTypes['pg/bool@1']['input'];
+      readonly narrativeDate: CodecTypes['pg/text@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+    };
+    readonly NarrativeStyle: {
+      readonly id: CodecTypes['pg/int4@1']['input'];
+      readonly characterId: CodecTypes['pg/int4@1']['input'];
+      readonly settings: CodecTypes['pg/json@1']['input'];
+    };
     readonly Perk: {
       readonly id: CodecTypes['pg/int4@1']['input'];
       readonly name: CodecTypes['pg/text@1']['input'];
@@ -1863,6 +2001,75 @@ export type StorageColumnTypes = {
       readonly mazeId: CodecTypes['pg/int4@1']['output'];
       readonly themeId: CodecTypes['pg/int4@1']['output'];
     };
+    readonly narrativeComment: {
+      readonly authorId: CodecTypes['pg/int4@1']['output'];
+      readonly authorName: CodecTypes['pg/text@1']['output'];
+      readonly body: CodecTypes['pg/text@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly id: CodecTypes['pg/int4@1']['output'];
+      readonly postId: CodecTypes['pg/int4@1']['output'];
+    };
+    readonly narrativeMedia: {
+      readonly bytes: CodecTypes['pg/int4@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly expiresAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly id: CodecTypes['pg/int4@1']['output'];
+      readonly issuedDay: CodecTypes['pg/text@1']['output'];
+      readonly mimeType: CodecTypes['pg/text@1']['output'];
+      readonly objectId: CodecTypes['pg/text@1']['output'];
+      readonly ownerId: CodecTypes['pg/int4@1']['output'];
+      readonly pendingReleased: CodecTypes['pg/bool@1']['output'];
+      readonly postId: CodecTypes['pg/int4@1']['output'] | null;
+      readonly status: CodecTypes['pg/text@1']['output'];
+      readonly uploadExpiresAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+    };
+    readonly narrativeMediaBudget: {
+      readonly id: CodecTypes['pg/int4@1']['output'];
+      readonly issuedCount: CodecTypes['pg/int4@1']['output'];
+      readonly issuedDay: CodecTypes['pg/text@1']['output'];
+      readonly reservedBytes: CodecTypes['pg/int8@1']['output'];
+    };
+    readonly narrativeMember: {
+      readonly characterName: CodecTypes['pg/text@1']['output'];
+      readonly id: CodecTypes['pg/int4@1']['output'];
+      readonly sceneId: CodecTypes['pg/int4@1']['output'];
+      readonly status: CodecTypes['pg/text@1']['output'];
+      readonly userId: CodecTypes['pg/int4@1']['output'];
+    };
+    readonly narrativePost: {
+      readonly authorId: CodecTypes['pg/int4@1']['output'];
+      readonly body: CodecTypes['pg/json@1']['output'];
+      readonly characterId: CodecTypes['pg/int4@1']['output'] | null;
+      readonly characterName: CodecTypes['pg/text@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly id: CodecTypes['pg/int4@1']['output'];
+      readonly sceneId: CodecTypes['pg/int4@1']['output'];
+      readonly style: CodecTypes['pg/json@1']['output'];
+    };
+    readonly narrativeReaction: {
+      readonly emoji: CodecTypes['pg/text@1']['output'];
+      readonly id: CodecTypes['pg/int4@1']['output'];
+      readonly postId: CodecTypes['pg/int4@1']['output'];
+      readonly userId: CodecTypes['pg/int4@1']['output'];
+    };
+    readonly narrativeScene: {
+      readonly closed: CodecTypes['pg/bool@1']['output'];
+      readonly commentsEnabled: CodecTypes['pg/bool@1']['output'];
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+      readonly id: CodecTypes['pg/int4@1']['output'];
+      readonly locationId: CodecTypes['pg/int4@1']['output'];
+      readonly narrativeDate: CodecTypes['pg/text@1']['output'] | null;
+      readonly ownerId: CodecTypes['pg/int4@1']['output'];
+      readonly participation: CodecTypes['pg/text@1']['output'];
+      readonly reactionsEnabled: CodecTypes['pg/bool@1']['output'];
+      readonly title: CodecTypes['pg/text@1']['output'];
+      readonly visibility: CodecTypes['pg/text@1']['output'];
+    };
+    readonly narrativeStyle: {
+      readonly characterId: CodecTypes['pg/int4@1']['output'];
+      readonly id: CodecTypes['pg/int4@1']['output'];
+      readonly settings: CodecTypes['pg/json@1']['output'];
+    };
     readonly perk: {
       readonly active: CodecTypes['pg/bool@1']['output'];
       readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
@@ -2481,6 +2688,75 @@ export type StorageColumnInputTypes = {
     readonly mazeTheme: {
       readonly mazeId: CodecTypes['pg/int4@1']['input'];
       readonly themeId: CodecTypes['pg/int4@1']['input'];
+    };
+    readonly narrativeComment: {
+      readonly authorId: CodecTypes['pg/int4@1']['input'];
+      readonly authorName: CodecTypes['pg/text@1']['input'];
+      readonly body: CodecTypes['pg/text@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly id: CodecTypes['pg/int4@1']['input'];
+      readonly postId: CodecTypes['pg/int4@1']['input'];
+    };
+    readonly narrativeMedia: {
+      readonly bytes: CodecTypes['pg/int4@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly expiresAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly id: CodecTypes['pg/int4@1']['input'];
+      readonly issuedDay: CodecTypes['pg/text@1']['input'];
+      readonly mimeType: CodecTypes['pg/text@1']['input'];
+      readonly objectId: CodecTypes['pg/text@1']['input'];
+      readonly ownerId: CodecTypes['pg/int4@1']['input'];
+      readonly pendingReleased: CodecTypes['pg/bool@1']['input'];
+      readonly postId: CodecTypes['pg/int4@1']['input'] | null;
+      readonly status: CodecTypes['pg/text@1']['input'];
+      readonly uploadExpiresAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+    };
+    readonly narrativeMediaBudget: {
+      readonly id: CodecTypes['pg/int4@1']['input'];
+      readonly issuedCount: CodecTypes['pg/int4@1']['input'];
+      readonly issuedDay: CodecTypes['pg/text@1']['input'];
+      readonly reservedBytes: CodecTypes['pg/int8@1']['input'];
+    };
+    readonly narrativeMember: {
+      readonly characterName: CodecTypes['pg/text@1']['input'];
+      readonly id: CodecTypes['pg/int4@1']['input'];
+      readonly sceneId: CodecTypes['pg/int4@1']['input'];
+      readonly status: CodecTypes['pg/text@1']['input'];
+      readonly userId: CodecTypes['pg/int4@1']['input'];
+    };
+    readonly narrativePost: {
+      readonly authorId: CodecTypes['pg/int4@1']['input'];
+      readonly body: CodecTypes['pg/json@1']['input'];
+      readonly characterId: CodecTypes['pg/int4@1']['input'] | null;
+      readonly characterName: CodecTypes['pg/text@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly id: CodecTypes['pg/int4@1']['input'];
+      readonly sceneId: CodecTypes['pg/int4@1']['input'];
+      readonly style: CodecTypes['pg/json@1']['input'];
+    };
+    readonly narrativeReaction: {
+      readonly emoji: CodecTypes['pg/text@1']['input'];
+      readonly id: CodecTypes['pg/int4@1']['input'];
+      readonly postId: CodecTypes['pg/int4@1']['input'];
+      readonly userId: CodecTypes['pg/int4@1']['input'];
+    };
+    readonly narrativeScene: {
+      readonly closed: CodecTypes['pg/bool@1']['input'];
+      readonly commentsEnabled: CodecTypes['pg/bool@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamptz-temporal@1']['input'];
+      readonly id: CodecTypes['pg/int4@1']['input'];
+      readonly locationId: CodecTypes['pg/int4@1']['input'];
+      readonly narrativeDate: CodecTypes['pg/text@1']['input'] | null;
+      readonly ownerId: CodecTypes['pg/int4@1']['input'];
+      readonly participation: CodecTypes['pg/text@1']['input'];
+      readonly reactionsEnabled: CodecTypes['pg/bool@1']['input'];
+      readonly title: CodecTypes['pg/text@1']['input'];
+      readonly visibility: CodecTypes['pg/text@1']['input'];
+    };
+    readonly narrativeStyle: {
+      readonly characterId: CodecTypes['pg/int4@1']['input'];
+      readonly id: CodecTypes['pg/int4@1']['input'];
+      readonly settings: CodecTypes['pg/json@1']['input'];
     };
     readonly perk: {
       readonly active: CodecTypes['pg/bool@1']['input'];
@@ -3575,6 +3851,83 @@ export namespace Models {
     purchases: public_Skill[];
     readonly [RelationKeys]?: 'children' | 'parent' | 'purchases';
   };
+  export type public_NarrativeScene = {
+    id: CodecTypes['pg/int4@1']['output'];
+    ownerId: CodecTypes['pg/int4@1']['output'];
+    locationId: CodecTypes['pg/int4@1']['output'];
+    title: CodecTypes['pg/text@1']['output'];
+    visibility: CodecTypes['pg/text@1']['output'];
+    participation: CodecTypes['pg/text@1']['output'];
+    closed: CodecTypes['pg/bool@1']['output'];
+    commentsEnabled: CodecTypes['pg/bool@1']['output'];
+    reactionsEnabled: CodecTypes['pg/bool@1']['output'];
+    narrativeDate: CodecTypes['pg/text@1']['output'] | null;
+    createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_NarrativePost = {
+    id: CodecTypes['pg/int4@1']['output'];
+    sceneId: CodecTypes['pg/int4@1']['output'];
+    characterId: CodecTypes['pg/int4@1']['output'] | null;
+    authorId: CodecTypes['pg/int4@1']['output'];
+    characterName: CodecTypes['pg/text@1']['output'];
+    style: CodecTypes['pg/json@1']['output'];
+    body: CodecTypes['pg/json@1']['output'];
+    createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_NarrativeComment = {
+    id: CodecTypes['pg/int4@1']['output'];
+    postId: CodecTypes['pg/int4@1']['output'];
+    authorId: CodecTypes['pg/int4@1']['output'];
+    authorName: CodecTypes['pg/text@1']['output'];
+    body: CodecTypes['pg/text@1']['output'];
+    createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_NarrativeReaction = {
+    id: CodecTypes['pg/int4@1']['output'];
+    postId: CodecTypes['pg/int4@1']['output'];
+    userId: CodecTypes['pg/int4@1']['output'];
+    emoji: CodecTypes['pg/text@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_NarrativeStyle = {
+    id: CodecTypes['pg/int4@1']['output'];
+    characterId: CodecTypes['pg/int4@1']['output'];
+    settings: CodecTypes['pg/json@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_NarrativeMediaBudget = {
+    id: CodecTypes['pg/int4@1']['output'];
+    reservedBytes: CodecTypes['pg/int8@1']['output'];
+    issuedDay: CodecTypes['pg/text@1']['output'];
+    issuedCount: CodecTypes['pg/int4@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_NarrativeMedia = {
+    id: CodecTypes['pg/int4@1']['output'];
+    ownerId: CodecTypes['pg/int4@1']['output'];
+    objectId: CodecTypes['pg/text@1']['output'];
+    mimeType: CodecTypes['pg/text@1']['output'];
+    bytes: CodecTypes['pg/int4@1']['output'];
+    status: CodecTypes['pg/text@1']['output'];
+    postId: CodecTypes['pg/int4@1']['output'] | null;
+    issuedDay: CodecTypes['pg/text@1']['output'];
+    pendingReleased: CodecTypes['pg/bool@1']['output'];
+    uploadExpiresAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+    createdAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+    expiresAt: CodecTypes['pg/timestamptz-temporal@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_NarrativeMember = {
+    id: CodecTypes['pg/int4@1']['output'];
+    sceneId: CodecTypes['pg/int4@1']['output'];
+    userId: CodecTypes['pg/int4@1']['output'];
+    status: CodecTypes['pg/text@1']['output'];
+    characterName: CodecTypes['pg/text@1']['output'];
+    readonly [RelationKeys]?: never;
+  };
 }
 
 export declare const models: {
@@ -3632,6 +3985,14 @@ export declare const models: {
     WorldOccupation: Models.public_WorldOccupation;
     WorldSocialClass: Models.public_WorldSocialClass;
     GenericSkillTemplate: Models.public_GenericSkillTemplate;
+    NarrativeScene: Models.public_NarrativeScene;
+    NarrativePost: Models.public_NarrativePost;
+    NarrativeComment: Models.public_NarrativeComment;
+    NarrativeReaction: Models.public_NarrativeReaction;
+    NarrativeStyle: Models.public_NarrativeStyle;
+    NarrativeMediaBudget: Models.public_NarrativeMediaBudget;
+    NarrativeMedia: Models.public_NarrativeMedia;
+    NarrativeMember: Models.public_NarrativeMember;
   };
 };
 
@@ -7205,6 +7566,454 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly narrativeComment: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                };
+                readonly postId: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly authorId: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly authorName: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly body: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'narrativeComment_postId_id_idx_ddc6fd3a';
+                  readonly prefix: 'narrativeComment_postId_id_idx';
+                  readonly columns: readonly ['postId', 'id'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
+            readonly narrativeMedia: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                };
+                readonly ownerId: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly objectId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly mimeType: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly bytes: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly status: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'RESERVED'>;
+                  };
+                };
+                readonly postId: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                };
+                readonly issuedDay: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly pendingReleased: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                };
+                readonly uploadExpiresAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: false;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+                readonly expiresAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['objectId'] }];
+              indexes: readonly [
+                {
+                  readonly name: 'narrativeMedia_ownerId_issuedDay_idx_efb9ffca';
+                  readonly prefix: 'narrativeMedia_ownerId_issuedDay_idx';
+                  readonly columns: readonly ['ownerId', 'issuedDay'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'narrativeMedia_status_expiresAt_idx_c206f415';
+                  readonly prefix: 'narrativeMedia_status_expiresAt_idx';
+                  readonly columns: readonly ['status', 'expiresAt'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
+            readonly narrativeMediaBudget: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly reservedBytes: {
+                  readonly nativeType: 'int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int8@1', '0'>;
+                  };
+                };
+                readonly issuedDay: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                };
+                readonly issuedCount: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [];
+            };
+            readonly narrativeMember: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                };
+                readonly sceneId: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly userId: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly status: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly characterName: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['sceneId', 'userId'] }];
+              indexes: readonly [
+                {
+                  readonly name: 'narrativeMember_userId_status_idx_e4a128ba';
+                  readonly prefix: 'narrativeMember_userId_status_idx';
+                  readonly columns: readonly ['userId', 'status'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
+            readonly narrativePost: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                };
+                readonly sceneId: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly characterId: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                };
+                readonly authorId: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly characterName: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly style: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly body: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'narrativePost_sceneId_id_idx_5752dadf';
+                  readonly prefix: 'narrativePost_sceneId_id_idx';
+                  readonly columns: readonly ['sceneId', 'id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'narrativePost_authorId_characterId_idx_a7822ff0';
+                  readonly prefix: 'narrativePost_authorId_characterId_idx';
+                  readonly columns: readonly ['authorId', 'characterId'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
+            readonly narrativeReaction: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                };
+                readonly postId: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly userId: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly emoji: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['postId', 'userId', 'emoji'] }];
+              indexes: readonly [];
+              foreignKeys: readonly [];
+            };
+            readonly narrativeScene: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                };
+                readonly ownerId: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly locationId: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly title: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly visibility: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'PUBLIC'>;
+                  };
+                };
+                readonly participation: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'OPEN'>;
+                  };
+                };
+                readonly closed: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                };
+                readonly commentsEnabled: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                };
+                readonly reactionsEnabled: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                };
+                readonly narrativeDate: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamptz';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'narrativeScene_locationId_idx_7aae3038';
+                  readonly prefix: 'narrativeScene_locationId_idx';
+                  readonly columns: readonly ['locationId'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
+            readonly narrativeStyle: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                };
+                readonly characterId: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly settings: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['characterId'] }];
+              indexes: readonly [];
+              foreignKeys: readonly [];
+            };
             readonly perk: {
               columns: {
                 readonly id: {
@@ -9390,6 +10199,38 @@ type ContractBase = Omit<
     readonly genericSkillTemplate: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'GenericSkillTemplate';
+    };
+    readonly narrativeScene: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'NarrativeScene';
+    };
+    readonly narrativePost: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'NarrativePost';
+    };
+    readonly narrativeComment: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'NarrativeComment';
+    };
+    readonly narrativeReaction: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'NarrativeReaction';
+    };
+    readonly narrativeStyle: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'NarrativeStyle';
+    };
+    readonly narrativeMediaBudget: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'NarrativeMediaBudget';
+    };
+    readonly narrativeMedia: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'NarrativeMedia';
+    };
+    readonly narrativeMember: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'NarrativeMember';
     };
   };
   readonly domain: {
@@ -12637,6 +13478,377 @@ type ContractBase = Omit<
               readonly fields: {
                 readonly mazeId: { readonly column: 'mazeId' };
                 readonly themeId: { readonly column: 'themeId' };
+              };
+            };
+          };
+          readonly NarrativeComment: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly postId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly authorId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly authorName: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly body: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'narrativeComment';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly postId: { readonly column: 'postId' };
+                readonly authorId: { readonly column: 'authorId' };
+                readonly authorName: { readonly column: 'authorName' };
+                readonly body: { readonly column: 'body' };
+                readonly createdAt: { readonly column: 'createdAt' };
+              };
+            };
+          };
+          readonly NarrativeMedia: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly ownerId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly objectId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly mimeType: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly bytes: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly status: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly postId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly issuedDay: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly pendingReleased: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly uploadExpiresAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                };
+              };
+              readonly expiresAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'narrativeMedia';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly ownerId: { readonly column: 'ownerId' };
+                readonly objectId: { readonly column: 'objectId' };
+                readonly mimeType: { readonly column: 'mimeType' };
+                readonly bytes: { readonly column: 'bytes' };
+                readonly status: { readonly column: 'status' };
+                readonly postId: { readonly column: 'postId' };
+                readonly issuedDay: { readonly column: 'issuedDay' };
+                readonly pendingReleased: { readonly column: 'pendingReleased' };
+                readonly uploadExpiresAt: { readonly column: 'uploadExpiresAt' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly expiresAt: { readonly column: 'expiresAt' };
+              };
+            };
+          };
+          readonly NarrativeMediaBudget: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly reservedBytes: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly issuedDay: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly issuedCount: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'narrativeMediaBudget';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly reservedBytes: { readonly column: 'reservedBytes' };
+                readonly issuedDay: { readonly column: 'issuedDay' };
+                readonly issuedCount: { readonly column: 'issuedCount' };
+              };
+            };
+          };
+          readonly NarrativeMember: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly sceneId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly status: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly characterName: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'narrativeMember';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly sceneId: { readonly column: 'sceneId' };
+                readonly userId: { readonly column: 'userId' };
+                readonly status: { readonly column: 'status' };
+                readonly characterName: { readonly column: 'characterName' };
+              };
+            };
+          };
+          readonly NarrativePost: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly sceneId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly characterId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly authorId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly characterName: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly style: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly body: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'narrativePost';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly sceneId: { readonly column: 'sceneId' };
+                readonly characterId: { readonly column: 'characterId' };
+                readonly authorId: { readonly column: 'authorId' };
+                readonly characterName: { readonly column: 'characterName' };
+                readonly style: { readonly column: 'style' };
+                readonly body: { readonly column: 'body' };
+                readonly createdAt: { readonly column: 'createdAt' };
+              };
+            };
+          };
+          readonly NarrativeReaction: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly postId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly emoji: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'narrativeReaction';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly postId: { readonly column: 'postId' };
+                readonly userId: { readonly column: 'userId' };
+                readonly emoji: { readonly column: 'emoji' };
+              };
+            };
+          };
+          readonly NarrativeScene: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly ownerId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly locationId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly title: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly visibility: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly participation: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly closed: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly commentsEnabled: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly reactionsEnabled: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly narrativeDate: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'narrativeScene';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly ownerId: { readonly column: 'ownerId' };
+                readonly locationId: { readonly column: 'locationId' };
+                readonly title: { readonly column: 'title' };
+                readonly visibility: { readonly column: 'visibility' };
+                readonly participation: { readonly column: 'participation' };
+                readonly closed: { readonly column: 'closed' };
+                readonly commentsEnabled: { readonly column: 'commentsEnabled' };
+                readonly reactionsEnabled: { readonly column: 'reactionsEnabled' };
+                readonly narrativeDate: { readonly column: 'narrativeDate' };
+                readonly createdAt: { readonly column: 'createdAt' };
+              };
+            };
+          };
+          readonly NarrativeStyle: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly characterId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly settings: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'narrativeStyle';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly characterId: { readonly column: 'characterId' };
+                readonly settings: { readonly column: 'settings' };
               };
             };
           };

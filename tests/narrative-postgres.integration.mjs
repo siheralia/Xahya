@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import postgres from "@prisma/orm-postgres/runtime";
+import { reserveMediaLedger } from "../lib/narrative/media-ledger.mjs";
 import contractJson from "../prisma/contract.json" with { type: "json" };
 
 import { Temporal } from "@js-temporal/polyfill";
@@ -38,4 +39,17 @@ test("narrative reservation: concurrent transactions cannot exceed byte quota",a
  const results=await Promise.all([attempt(),attempt()]);
  assert.deepEqual(results.sort(),[false,true]);
  assert.equal(sql('SELECT "reservedBytes" FROM public."narrativeMediaBudget" WHERE id=1'),"8999999998");
+});
+
+test("actual reservation ledger persists ISO timestamps and rolls back on duplicate",async()=>{
+ sql('UPDATE public."narrativeMediaBudget" SET "reservedBytes"=0,"issuedCount"=0,"issuedDay"=\'\' WHERE id=1');
+ const now=new Date(),day=now.toISOString().slice(0,10);
+ const data={userId:1,objectId:"00000000-0000-4000-8000-000000000001",type:"image/webp",size:166514,day,uploadExpiresAt:new Date(now.getTime()+120000).toISOString(),expiresAt:new Date(now.getTime()+600000).toISOString()};
+ await reserveMediaLedger(db,data);
+ const row=await db.orm.public.NarrativeMedia.where({objectId:data.objectId}).first();
+ assert.equal(row.bytes,166514);
+ assert.equal(new Date(row.uploadExpiresAt.toString()).toISOString(),data.uploadExpiresAt);
+ assert.equal(sql('SELECT "reservedBytes" FROM public."narrativeMediaBudget" WHERE id=1'),"333028");
+ await assert.rejects(reserveMediaLedger(db,data));
+ assert.equal(sql('SELECT "reservedBytes" FROM public."narrativeMediaBudget" WHERE id=1'),"333028");
 });

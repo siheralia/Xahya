@@ -1,6 +1,6 @@
 "use client";
 import type { CSSProperties } from "react";
-import { frameLines,normalizeStyle,resolveNarrativeColor,TEXT_EFFECTS,PALETTE_KEYS,FRAME_PRESETS,type NarrativeBlock,type NarrativeSnapshot,type NarrativeSettings,type TextEffect } from "@/lib/narrative/core.mjs";
+import { frameLines,normalizeStyle,resolveNarrativeColor,TEXT_EFFECTS,PALETTE_KEYS,type NarrativeBlock,type NarrativeSnapshot,type NarrativeSettings,type TextEffect } from "@/lib/narrative/core.mjs";
 
 const labels:Record<TextEffect,string>={plain:"Normal",bold:"Negrita (bold)",italic:"Cursiva",boldItalic:"Negrita y cursiva",quote:"Cita (quote)",mono:"Monoespaciado",underline:"Subrayado",strike:"Tachado"};
 const colors:Record<string,string>={primary:"Principal",secondary:"Secundario",accent:"Acento",background:"Fondo",surface:"Superficie",border:"Borde",foreground:"Texto",muted:"Atenuado"};
@@ -18,8 +18,8 @@ export function NarrativeStyleControls({settings,onChange,palette}:{settings:Nar
  return <div className="space-y-4 sm:col-span-2">
  <div className="space-y-2 rounded-lg border border-zinc-700 p-3">
  <h4 className="font-semibold">Marquito de rol</h4>
- <div className="flex flex-wrap gap-2">{(["guha","sarya"] as const).map(name=><button type="button" key={name} className="rounded border border-zinc-600 px-3 py-2 text-sm" onClick={()=>patch(FRAME_PRESETS[name])}>Plantilla {name==="guha"?"Guha":"Sarya"}</button>)}<button type="button" className="rounded border border-zinc-600 px-3 py-2 text-sm" onClick={()=>patch({frame:"",frameLineColors:[]})}>Sin marco</button></div>
- <label className="block">Diseño del encabezado<textarea className={field+" whitespace-pre-wrap font-mono"} rows={5} maxLength={3840} value={settings.frame} onChange={e=>patch({frame:e.target.value})} placeholder="✦ {name} {flair} ✦"/></label>
+ <div className="flex flex-wrap gap-2"><button type="button" className="rounded border border-zinc-600 px-3 py-2 text-sm" onClick={()=>patch({frame:"",frameLineColors:[]})}>Sin marco</button></div>
+ <label className="block">Diseño del encabezado<textarea className={field+" whitespace-pre-wrap font-mono"} rows={5} maxLength={3840} value={settings.frame} onChange={e=>patch({frame:e.target.value})} placeholder="Escribe tu propio marquito"/></label>
  <p className="text-xs text-zinc-400">Hasta 12 líneas de 160 caracteres. Usa {"{name}"} y {"{flair}"} para insertar el nombre y el flair automáticamente. Los espacios y saltos de línea se conservan.</p>
  <label className="block">Alineación<select className={field} value={settings.frameAlign} onChange={e=>patch({frameAlign:e.target.value as NarrativeSettings["frameAlign"]})}><option value="left">Izquierda</option><option value="center">Centro</option><option value="right">Derecha</option></select></label>
  <div><span>Color general del marco</span><ColorChoice value={settings.frameColor} onChange={frameColor=>patch({frameColor})} palette={palette}/></div>

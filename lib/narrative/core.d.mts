@@ -11,6 +11,5 @@ export function canRead(scene:{visibility:string;ownerId:number},userId:number,m
 export function canReply(scene:{visibility:string;ownerId:number;closed:boolean;participation:string},userId:number,member?:string|null):boolean;
 export function liveStyle(saved:NarrativeSnapshot,character?:{themePalette?:unknown;flair?:string|null}|null,currentSettings?:unknown): NarrativeSnapshot;
 export const TEXT_EFFECTS: readonly TextEffect[];
-export const FRAME_PRESETS: Readonly<Record<"guha"|"sarya",Partial<NarrativeSettings>>>;
 export function resolveNarrativeColor(palette:Record<string,string>|undefined,ref:string):string|undefined;
 export function frameLines(style:NarrativeSnapshot,name:string):{text:string;color:string}[];

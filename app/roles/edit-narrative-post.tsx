@@ -8,9 +8,10 @@ const btn="rounded-lg border border-zinc-600 bg-zinc-900 px-3 py-2 text-sm text-
 type TextKind="title"|"text"|"action"|"dialogue"|"thought";
 const kinds:TextKind[]=["title","text","action","dialogue","thought"];
 const labels=["Título","Texto","Narración","Diálogo","Pensamiento"];
-export function EditNarrativePost({body,style,sceneTitle,mediaEnabled,busy,onSave,onCancel}:{body:NarrativeBlock[];style:NarrativeSnapshot;sceneTitle?:string;mediaEnabled:boolean;busy:boolean;onSave:(blocks:NarrativeBlock[],title?:string)=>void;onCancel:()=>void}){
+export function EditNarrativePost({body,style,revision,sceneTitle,mediaEnabled,busy,onSave,onCancel}:{revision:string;body:NarrativeBlock[];style:NarrativeSnapshot;sceneTitle?:string;mediaEnabled:boolean;busy:boolean;onSave:(blocks:NarrativeBlock[],revision:string,title?:string)=>void;onCancel:()=>void}){
  const [draft,setDraft]=useState<NarrativeBlock[]>(()=>body.map(b=>({...b})));
  const [title,setTitle]=useState(sceneTitle);
+ const [original]=useState(()=>({revision,title:sceneTitle}));
  const [uploading,setUploading]=useState(false),[error,setError]=useState("");
  const flat=draft[0]?.kind==="whatsapp",locked=busy||uploading;
  const replace=(index:number,block:NarrativeBlock)=>setDraft(old=>old.map((b,i)=>i===index?block:b));
@@ -32,6 +33,6 @@ export function EditNarrativePost({body,style,sceneTitle,mediaEnabled,busy,onSav
  {mediaEnabled&&<label className={btn+" inline-block"}>{uploading?"Subiendo…":"Adjuntar imagen"}<input type="file" className="block max-w-full text-xs" accept="image/jpeg,image/png,image/gif,image/webp" disabled={locked||draft.length>=100||draft.filter(b=>b.kind==="image").length>=8} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void attach(f)}}/></label>}
  <p className={count>30000?"text-sm text-rose-300":"text-xs text-zinc-400"}>{count.toLocaleString("es")} / 30 000 caracteres</p>
  <details><summary className="cursor-pointer">Vista previa</summary><div className="mt-2 rounded p-3" style={{backgroundColor:style.palette.surface,color:style.palette.foreground}}><NarrativeWritten style={style} body={draft}/></div></details>
- <div className="flex flex-wrap gap-2"><button type="button" className={btn+" border-emerald-500"} disabled={locked||!valid} onClick={()=>onSave(draft,title===sceneTitle?undefined:title)}>Guardar cambios</button><button type="button" className={btn} disabled={locked} onClick={onCancel}>Cancelar</button></div>
+ <div className="flex flex-wrap gap-2"><button type="button" className={btn+" border-emerald-500"} disabled={locked||!valid} onClick={()=>onSave(draft,original.revision,title===original.title?undefined:title)}>Guardar cambios</button><button type="button" className={btn} disabled={locked} onClick={onCancel}>Cancelar</button></div>
  </section>;
 }

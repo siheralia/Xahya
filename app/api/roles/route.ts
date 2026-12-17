@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { narrativeMediaEnabled } from "@/lib/narrative/media-permissions";
 import { canRead,canReply,normalizeStyle,normalizeBlocks,snapshotStyle,liveStyle,REACTIONS } from "@/lib/narrative/core.mjs";
 
 const fail = (error:string,status=400) => NextResponse.json({error},{status});
@@ -42,7 +43,7 @@ export async function GET(request:Request){
   const publicScenes=await Scene.where({visibility:"PUBLIC"}).all();
   const privateScenes=await Scene.where({ownerId:user.id,visibility:"PRIVATE"}).all();
   const scenes=[...publicScenes,...privateScenes].sort((a,b)=>b.id-a.id).map(s=>({...s,locationName:byId.has(s.locationId)?locationPath(byId.get(s.locationId),byId):"Ubicación archivada"}));
-  return ok({characters:styles,locations:locations.map(l=>({id:l.id,name:locationPath(l,byId)})).sort((a,b)=>a.name.localeCompare(b.name,"es")),scenes});
+  return ok({mediaEnabled:narrativeMediaEnabled(String(user.role)),mediaAdmin:String(user.role)==="ADMIN",characters:styles,locations:locations.map(l=>({id:l.id,name:locationPath(l,byId)})).sort((a,b)=>a.name.localeCompare(b.name,"es")),scenes});
  }catch(error){console.error("NARRATIVE_READ",error);return fail("No se pudo cargar el módulo narrativo.",500);}
 }
 export async function POST(request:Request){
@@ -63,8 +64,18 @@ export async function POST(request:Request){
     else await Style.create({characterId:character.id,settings});
     return ok({settings});
    }
-   let blocks;try{blocks=normalizeBlocks(body.blocks)}catch{return fail("Escrito inválido")}
+   let blocks;try{blocks=normalizeBlocks(body.blocks,narrativeMediaEnabled(String(user.role)))}catch{return fail("Escrito inválido")}
    const settings=(await Style.where({characterId:character.id}).first())?.settings;
+   const mediaIds=blocks.flatMap(block=>block.kind==="image"?[block.mediaId]:[]);
+   const attach=async(tx:Parameters<Parameters<typeof db.transaction>[0]>[0],postId:number)=>{
+    for(const id of mediaIds){
+     const changed=await tx.execute(db.raw.sql`
+      UPDATE public."narrativeMedia" SET status='ATTACHED',"postId"=${postId}
+      WHERE id=${id} AND "ownerId"=${user.id} AND status='READY' AND "postId" IS NULL AND "expiresAt">now()
+     `.affectedCount().build());
+     if(changed.affectedRows!==1)throw Error("Imagen no disponible");
+    }
+   };
    const post={authorId:user.id,characterId:character.id,characterName:character.name,style:snapshotStyle(character,settings),body:blocks};
    if(body.action==="create"){
     const title=typeof body.title==="string"?body.title.trim():"";
@@ -75,7 +86,8 @@ export async function POST(request:Request){
     const narrativeDate=typeof body.narrativeDate==="string"?body.narrativeDate.trim().slice(0,120):null;
     const scene=await db.transaction(async tx=>{
      const scene=await tx.orm.public.NarrativeScene.create({ownerId:user.id,locationId:location.id,title,visibility:body.visibility,participation:body.participation,narrativeDate,commentsEnabled:body.commentsEnabled!==false,reactionsEnabled:body.reactionsEnabled!==false});
-     await tx.orm.public.NarrativePost.create({...post,sceneId:scene.id});
+     const created=await tx.orm.public.NarrativePost.create({...post,sceneId:scene.id});
+     await attach(tx,created.id);
      return scene;
     });
     return ok({sceneId:scene.id});
@@ -84,7 +96,11 @@ export async function POST(request:Request){
    const scene=await Scene.where({id:body.sceneId}).first();
    if(!scene||!canRead(scene,user.id))return fail("Rol no encontrado",404);
    if(!canReply(scene,user.id))return fail("Participación no permitida",403);
-   await Post.create({...post,sceneId:scene.id});return ok({sceneId:scene.id});
+   await db.transaction(async tx=>{
+    const active=await tx.orm.public.NarrativeScene.where({id:scene.id}).first();
+    if(!active||!canReply(active,user.id))throw Error("Participación no permitida");
+    const created=await tx.orm.public.NarrativePost.create({...post,sceneId:scene.id});await attach(tx,created.id);
+   });return ok({sceneId:scene.id});
   }
   if(body?.action==="close"){
    if(!validId(body.sceneId))return fail("Rol inválido");

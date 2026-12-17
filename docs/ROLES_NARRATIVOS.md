@@ -14,3 +14,6 @@ Se incorpora firmador SigV4 privado, tamaño exacto firmado y reserva transaccio
 
 ## R2 fase 2 — piloto
 Dos claves por imagen: temporal del cliente y definitiva del servidor. Se reserva el doble de tamaño hasta eliminar la copia temporal. Validación completa con Sharp, límite de 16 millones de píxeles acumulados y 120 fotogramas, conservación de GIF/WebP originales. El borrador no se expone públicamente; las referencias definitivas necesitan asociación a un post en una transacción. La limpieza es idempotente y solo libera cuota después de borrar. No se ha verificado todavía la interoperabilidad R2 ni el SQL en producción.
+
+## R2 fase 3
+Editor con bloques de imágenes, compresión JPEG/PNG estáticos en navegador, carga directa a clave temporal, publicación de la copia validada y asociación atómica. Piloto limitado a ADMIN; NARRATIVE_R2_ENABLED=true es opcional y solo debe activarse tras comprobar el bucket. Lectura privada por redirección temporal tras verificar acceso al rol. Limpieza manual ADMIN en lotes pequeños; programar y paginar antes de abrir al público. No se garantiza el costo por operaciones; las URL pueden reutilizarse hasta vencer. Pruebas reales, CI y migraciones pendientes.

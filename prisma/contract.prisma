@@ -1013,6 +1013,8 @@ model NarrativeMedia {
  status String @default("RESERVED")
  postId Int?
  issuedDay String
+ pendingReleased Boolean @default(false)
+ uploadExpiresAt DateTime
  createdAt DateTime @default(now())
  expiresAt DateTime
  @@index([ownerId,issuedDay])

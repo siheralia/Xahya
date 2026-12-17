@@ -11,3 +11,6 @@ Objetivo: sustituir el chat externo para escritura, sin alterar combate, viajes 
 
 ## R2 fase 1
 Se incorpora firmador SigV4 privado, tamaño exacto firmado y reserva transaccional de 9 GB, 30 autorizaciones diarias por usuario y 3000 globales al día. No se expone aún una ruta de subida. Falta comprobar que R2 realmente rechaza tamaños alterados, limitar reuso de URL, validar imagen completa, promover objeto a clave definitiva, asociarlo a una publicación, limpieza y liberación de cuota solo tras borrar, y probar acceso privado. La cuota cubre objetos administrados por Xahya; no cubre otros objetos ni todas las operaciones de R2.
+
+## R2 fase 2 — piloto
+Dos claves por imagen: temporal del cliente y definitiva del servidor. Se reserva el doble de tamaño hasta eliminar la copia temporal. Validación completa con Sharp, límite de 16 millones de píxeles acumulados y 120 fotogramas, conservación de GIF/WebP originales. El borrador no se expone públicamente; las referencias definitivas necesitan asociación a un post en una transacción. La limpieza es idempotente y solo libera cuota después de borrar. No se ha verificado todavía la interoperabilidad R2 ni el SQL en producción.

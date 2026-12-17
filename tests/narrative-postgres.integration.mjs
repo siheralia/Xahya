@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import postgres from "@prisma/orm-postgres/runtime";
+import { editNarrativePost,narrativeRevision } from "../lib/narrative/edit-post.mjs";
 import { reserveMediaLedger } from "../lib/narrative/media-ledger.mjs";
 import contractJson from "../prisma/contract.json" with { type: "json" };
 
@@ -51,5 +52,37 @@ test("actual reservation ledger persists ISO timestamps and rolls back on duplic
  assert.equal(new Date(row.uploadExpiresAt.toString()).toISOString(),data.uploadExpiresAt);
  assert.equal(sql('SELECT "reservedBytes" FROM public."narrativeMediaBudget" WHERE id=1'),"333028");
  await assert.rejects(reserveMediaLedger(db,data));
+ assert.equal(sql('SELECT "reservedBytes" FROM public."narrativeMediaBudget" WHERE id=1'),"333028");
+});
+
+test("edit own post is atomic, preserves identity and social interactions, validates revision and images",async()=>{
+ const scene=await db.orm.public.NarrativeScene.create({ownerId:1,locationId:1,title:"Original",visibility:"PRIVATE",participation:"INVITED",closed:true});
+ const post=await db.orm.public.NarrativePost.create({sceneId:scene.id,characterId:2,authorId:1,characterName:"A",style:{dialogueStart:"✧"},body:[{kind:"text",text:"original"}]});
+ await db.orm.public.NarrativeMember.create({sceneId:scene.id,userId:2,status:"APPROVED",characterName:"B"});
+ const comment=await db.orm.public.NarrativeComment.create({postId:post.id,authorId:2,authorName:"B",body:"hola"});
+ const reaction=await db.orm.public.NarrativeReaction.create({postId:post.id,userId:2,emoji:"❤️"});
+ const request={postId:post.id,userId:1,revision:narrativeRevision(post),blocks:[{kind:"whatsapp",text:"  *Nuevo*\n— hola",literal:false}],allowNewMedia:false,sceneTitle:"Renombrado"};
+ assert.equal((await editNarrativePost(db,{...request,userId:2})).status,404);
+ assert.equal((await editNarrativePost(db,request)).status,200);
+ const saved=await db.orm.public.NarrativePost.where({id:post.id}).first();
+ assert.deepEqual(saved.body,request.blocks);
+ assert.equal(saved.characterId,2);assert.equal(saved.authorId,1);
+ assert.equal(saved.style.dialogueStart,"✧");assert.ok(saved.style.editedAt);
+ assert.equal((await db.orm.public.NarrativeScene.where({id:scene.id}).first()).title,"Renombrado");
+ assert.ok(await db.orm.public.NarrativeComment.where({id:comment.id}).first());
+ assert.ok(await db.orm.public.NarrativeReaction.where({id:reaction.id}).first());
+ assert.equal((await editNarrativePost(db,request)).status,409);
+ const media=await db.orm.public.NarrativeMedia.where({objectId:"00000000-0000-4000-8000-000000000001"}).first();
+ sql(`UPDATE public."narrativeMedia" SET status='READY',"expiresAt"=now()+interval '1 day' WHERE id=${media.id}`);
+ const withImage={...request,sceneTitle:undefined,revision:narrativeRevision(saved),blocks:[...request.blocks,{kind:"image",mediaId:media.id,text:"foto"}]};
+ assert.equal((await editNarrativePost(db,withImage)).status,403);
+ assert.equal((await editNarrativePost(db,{...withImage,allowNewMedia:true,blocks:[...withImage.blocks,{kind:"image",mediaId:999999,text:"invalid"}]})).status,409);
+ assert.equal((await db.orm.public.NarrativeMedia.where({id:media.id}).first()).status,"READY");
+ assert.equal((await editNarrativePost(db,{...withImage,allowNewMedia:true})).status,200);
+ const attached=await db.orm.public.NarrativePost.where({id:post.id}).first();
+ assert.equal((await editNarrativePost(db,{...withImage,revision:narrativeRevision(attached)})).status,200);
+ const retained=await db.orm.public.NarrativePost.where({id:post.id}).first();
+ assert.equal((await editNarrativePost(db,{...request,sceneTitle:undefined,revision:narrativeRevision(retained)})).status,200);
+ assert.equal((await db.orm.public.NarrativeMedia.where({id:media.id}).first()).postId,null);
  assert.equal(sql('SELECT "reservedBytes" FROM public."narrativeMediaBudget" WHERE id=1'),"333028");
 });

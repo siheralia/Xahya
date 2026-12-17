@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { editNarrativePost,narrativeRevision } from "@/lib/narrative/edit-post.mjs";
 import { membership } from "@/lib/narrative/membership";
 import { narrativeMediaEnabled } from "@/lib/narrative/media-permissions";
 import { canRead,canReply,normalizeStyle,normalizeBlocks,snapshotStyle,liveStyle,REACTIONS } from "@/lib/narrative/core.mjs";
@@ -35,7 +36,7 @@ export async function GET(request:Request){
    const enriched=await Promise.all(posts.map(async post=>{
     const reactions=await Reaction.where({postId:post.id}).all();
     const comments=await Comment.where({postId:post.id}).all();
-    return {...post,style:liveStyle(post.style as unknown as import("@/lib/narrative/core.mjs").NarrativeSnapshot,post.characterId==null?null:charactersById.get(post.characterId),post.characterId==null?undefined:stylesById.get(post.characterId)),comments:comments.sort((a,b)=>a.id-b.id).map(c=>({id:c.id,authorName:c.authorName,body:c.body,createdAt:c.createdAt})),reactions:REACTIONS.map(emoji=>({emoji,count:reactions.filter(r=>r.emoji===emoji).length,mine:reactions.some(r=>r.emoji===emoji&&r.userId===user.id)})).filter(r=>r.count)};
+    return {...post,canEdit:post.authorId===user.id,revision:narrativeRevision(post),editedAt:typeof (post.style as any)?.editedAt==="string"?(post.style as any).editedAt:null,style:liveStyle(post.style as unknown as import("@/lib/narrative/core.mjs").NarrativeSnapshot,post.characterId==null?null:charactersById.get(post.characterId),post.characterId==null?undefined:stylesById.get(post.characterId)),comments:comments.sort((a,b)=>a.id-b.id).map(c=>({id:c.id,authorName:c.authorName,body:c.body,createdAt:c.createdAt})),reactions:REACTIONS.map(emoji=>({emoji,count:reactions.filter(r=>r.emoji===emoji).length,mine:reactions.some(r=>r.emoji===emoji&&r.userId===user.id)})).filter(r=>r.count)};
    }));
    const owner=scene.ownerId===user.id;
    const members=owner?(await Member.where({sceneId}).all()).map(m=>({id:m.id,characterName:m.characterName,status:m.status})):[];
@@ -61,6 +62,11 @@ export async function POST(request:Request){
  let body:any;try{body=JSON.parse(raw)}catch{return fail("Solicitud inválida")}
  const {NarrativeScene:Scene,NarrativePost:Post,NarrativeComment:Comment,NarrativeReaction:Reaction,NarrativeStyle:Style,NarrativeMember:Member,Character,WorldLocation}=db.orm.public;
  try{
+  if(body?.action==="edit"){
+   if(!validId(body.postId))return fail("Publicación inválida");
+   const result=await editNarrativePost(db,{postId:body.postId,userId:user.id,revision:body.revision,blocks:body.blocks,allowNewMedia:narrativeMediaEnabled(String(user.role)),sceneTitle:body.sceneTitle});
+   return result.status===200?ok({saved:true,sceneId:result.sceneId}):fail(result.error||"No se pudo editar",result.status);
+  }
   if(body?.action==="style"||body?.action==="create"||body?.action==="reply"){
    if(!validId(body.characterId))return fail("Personaje inválido");
    const character=await Character.where({id:body.characterId,userId:user.id}).first();

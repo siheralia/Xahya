@@ -1,5 +1,6 @@
-export type NarrativeBlock = {kind:"action"|"dialogue"|"thought"|"text";text:string} | {kind:"image";mediaId:number;text:string};
-export type NarrativeSettings = {dialogueStart:string;dialogueEnd:string;thoughtStart:string;thoughtEnd:string;useFlair:boolean;actionItalic:boolean;dialogueColor:string};
+export type NarrativeBlock = {kind:"action"|"dialogue"|"thought"|"text"|"title";text:string} | {kind:"image";mediaId:number;text:string} | {kind:"whatsapp";text:string;literal:boolean};
+export type TextEffect = "plain"|"bold"|"italic"|"boldItalic"|"quote"|"mono"|"underline"|"strike";
+export type NarrativeSettings = {dialogueStart:string;dialogueEnd:string;thoughtStart:string;thoughtEnd:string;useFlair:boolean;actionItalic:boolean;dialogueColor:string;frame:string;frameAlign:"left"|"center"|"right";frameColor:string;frameLineColors:string[];titleEffect:TextEffect;actionEffect:TextEffect;thoughtEffect:TextEffect;dialogueEffect:TextEffect;textEffect:TextEffect;titleColor:string;actionColor:string;thoughtColor:string;textColor:string};
 export type NarrativeSnapshot = NarrativeSettings & {customDialogueStart?:string;flair:string;palette:Record<string,string>};
 export const REACTIONS: readonly string[];
 export const PALETTE_KEYS: string[];
@@ -8,4 +9,7 @@ export function snapshotStyle(character:{themePalette?:unknown;flair?:string|nul
 export function normalizeBlocks(input:unknown,allowMedia?:boolean): NarrativeBlock[];
 export function canRead(scene:{visibility:string;ownerId:number},userId:number,member?:string|null):boolean;
 export function canReply(scene:{visibility:string;ownerId:number;closed:boolean;participation:string},userId:number,member?:string|null):boolean;
-export function liveStyle(saved:NarrativeSnapshot,character?:{themePalette?:unknown;flair?:string|null}|null): NarrativeSnapshot;
+export function liveStyle(saved:NarrativeSnapshot,character?:{themePalette?:unknown;flair?:string|null}|null,currentSettings?:unknown): NarrativeSnapshot;
+export const TEXT_EFFECTS: readonly TextEffect[];
+export function resolveNarrativeColor(palette:Record<string,string>|undefined,ref:string):string|undefined;
+export function frameLines(style:NarrativeSnapshot,name:string):{text:string;color:string}[];
